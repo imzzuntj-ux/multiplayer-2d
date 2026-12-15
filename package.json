@@ -1,10 +1,11 @@
 {
   "name": "multiplayer-2d",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check public/world.js && node --check public/game.mjs"
+    "check": "node --check server.js && node --check public/world.js && node --check public/game.mjs && node --check public/match.js && node --check public/visuals.mjs",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=22"
