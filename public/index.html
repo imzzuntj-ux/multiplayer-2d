@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Multiplayer 2D · v0.1</title><link rel="stylesheet" href="/style.css"></head>
+<body><main><header><div><small>NETWORK PROTOTYPE / V0.1</small><h1>Multiplayer 2D</h1></div><span id="status" role="status">연결 중</span></header>
+<section id="lobby"><h2>친구와 같은 공간에 접속하기</h2><label>닉네임 (개인정보 제외)<input id="name" maxlength="16" placeholder="닉네임"></label><button id="create" disabled>새 방 만들기</button><hr><label>방 코드<input id="code" maxlength="8" placeholder="8자리 코드" autocomplete="off"></label><button id="join" disabled>방 참가</button><p id="message" role="status"></p></section>
+<section id="play" hidden><div class="toolbar"><span>방 코드 <strong id="room"></strong></span><button id="copy">코드 복사</button><span id="count"></span><button id="leave">나가기</button></div><canvas id="field" width="960" height="540" aria-label="멀티플레이 이동 테스트 공간"></canvas><p>WASD 또는 방향키로 이동 · 최대 8명 · 친구에게 방 코드를 공유하세요.</p></section>
+</main><script src="/socket.io/socket.io.js"></script><script src="/game.js"></script></body></html>
