@@ -5,19 +5,20 @@
   const duration=600000,recovery=5000,intermission=12000,preparation=15000;
   const startCoins=900,killCoins=250,scopeBonus=1.25;
   const items={
-    scope:{name:'포커스 조준경',cost:330,limit:1,description:'Q로 확대 조준. 조준 중 장비 사거리 25% 증가'},
-    flux:{name:'플럭스 구체',cost:240,limit:2,description:'G로 곡선 투척. 폭발 반경 4.5m, 기본 피해 36'},
+    scope:{name:'포커스 조준경',cost:330,limit:1,description:'Q로 확대 조준. 조준 중 원거리 장비 사거리 25% 증가'},
+    flux:{name:'플럭스 구체',cost:240,limit:2,description:'G로 곡선 투척. 평지에서 약 25m, 폭발 반경 4.5m, 피해 36'},
     repair:{name:'수리 셀',cost:180,limit:1,description:'H로 내 HP를 최대 35 회복'}
   };
   const gear = [
     ['PULSE', '#47ceff', 330, 42, .12, 24, 82, '빠른 청색 펄스', '빠른 탄속과 연사'],
-    ['GRAVITON', '#b990ff', 1150, 28, .26, 32, 23, '느린 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
+    ['GRAVITON', '#b990ff', 1150, 28, .26, 32, 38, '가속된 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
     ['INFERNO', '#ff813e', 480, 24, .28, 23, 35, '플라스마 탄', '명중 후 3초간 최대 24 추가 피해'],
     ['FROST', '#a4fffa', 840, 38, .24, 28, 43, '회전하는 얼음 결정', '2초간 이동 속도 35% 감소'],
     ['ARC', '#ffeb67', 690, 24, .32, 29, 58, '전기 방전', '6m 안 다른 상대 한 명에게 16 연쇄 피해'],
-    ['VOID', '#fc70c4', 1250, 52, .14, 44, 68, '공허 파동', '상대 로봇 관통, 벽에 차단']
+    ['VOID', '#fc70c4', 1250, 52, .14, 44, 68, '공허 파동', '상대 로봇 관통, 벽에 차단'],
+    ['RIFT', '#ff666e', 560, 2.6, 0, 38, 0, '근접 에너지 건틀릿', '정면의 가까운 상대 한 명에게 충격파']
   ].map(([name,color,delay,range,width,damage,speed,description,special],index)=>
-    ({name,color,delay,range,width,damage,speed,description,special,cost:[0,640,550,490,580,740][index]}));
+    ({name,color,delay,range,width,damage,speed,description,special,melee:speed===0,cost:[0,640,550,490,580,740,320][index]}));
   const colors=['#38bdf8','#fbbf24','#a78bfa','#34d399','#fb7185','#60a5fa','#f97316','#e879f9'];
   function create(mode='solo',map=W.randomMap(),practice=false) {
     return {players:new Map(),phase:'wait',start:0,end:0,round:0,mode:mode==='team'?'team':'solo',
@@ -28,7 +29,7 @@
   }
   function buy(room,p,item,round){
     if(!p||round!==room.round||room.phase==='result')return {ok:false,error:'구매할 수 없는 상태야.'};
-    const index=typeof item==='string'&&/^gear[1-5]$/.test(item)?Number(item[4]):-1;
+    const index=typeof item==='string'&&/^gear[1-9]$/.test(item)&&gear[Number(item[4])]?Number(item[4]):-1;
     const utility=typeof item==='string'&&Object.hasOwn(items,item)?items[item]:null;
     if(index<0&&!utility)return {ok:false,error:'상점에서 아이템을 선택해 줘.'};
     if(index>=0 && (p.owned & (1<<index)))return {ok:false,error:'이미 보유한 장비야.'};
@@ -161,9 +162,10 @@
     if(!p || p.back || now<p.ready || !active(room,now) || room.shots.size>=48)return;
     const g=gear[p.gear],c=Math.cos(p.pitch);
     p.ready=now+g.delay;p.shield=0;
-    const from=position(p),dir=[-Math.sin(p.yaw)*c,Math.sin(p.pitch),-Math.cos(p.yaw)*c];
-    const distance=obstacle(room.map,from,dir,g.range*(p.zoom?scopeBonus:1));
-    const shot={type:'launch',id:++room.serial,owner:p.id,gear:p.gear,from,dir,distance};
+    const from=g.melee?chest(p):position(p);
+    const dir=[-Math.sin(p.yaw)*c,Math.sin(p.pitch),-Math.cos(p.yaw)*c];
+    const distance=g.melee?g.range:obstacle(room.map,from,dir,g.range*(p.zoom?scopeBonus:1));
+    const shot={type:g.melee?'melee':'launch',id:++room.serial,owner:p.id,gear:p.gear,from,dir,distance};
     room.shots.set(shot.id,{...shot,traveled:0,hit:new Set()});
     return shot;
   }
@@ -178,9 +180,26 @@
     return {type:'damage',gear:gearIndex,owner:source.id,target:target.id,amount:dealt,
       head,down:target.hp===0,to:position(target)};
   }
+  function meleeTarget(room,shot,source,now){
+    let nearest=shot.distance,result;
+    for(const target of room.players.values()){
+      if(!enemy(room,source,target)||!vulnerable(target,now))continue;
+      const to=chest(target),offset=to.map((v,i)=>v-shot.from[i]);
+      const distance=Math.hypot(...offset);
+      const facing=offset.reduce((dot,v,i)=>dot+v*shot.dir[i],0);
+      if(distance>nearest||facing<distance*Math.cos(Math.PI/5)||!clearLine(room.map,shot.from,to))continue;
+      nearest=distance;result=target;
+    }
+    return result;
+  }
   function advance(room,shot,now,dt,effects){
     const source=room.players.get(shot.owner);
     const g=gear[shot.gear];
+    if(g.melee){
+      const target=source&&meleeTarget(room,shot,source,now);
+      if(target)effects.push(damage(room,source,target,g.damage,now,shot.gear));
+      return false;
+    }
     const end=Math.min(shot.distance,shot.traveled+dt*g.speed);
     const at=d=>shot.from.map((v,i)=>v+shot.dir[i]*d);
     const start=at(shot.traveled);
@@ -248,20 +267,37 @@
     }
     if(item!=='flux'||!p.flux||room.orbs.size>=24)return;
     p.flux--;p.shield=0;
-    const strength=15*Math.cos(p.pitch);
-    const orb={id:++room.serial,owner:p.id,from:position(p),
-      velocity:[-Math.sin(p.yaw)*strength,5.1+Math.sin(p.pitch)*9,-Math.cos(p.yaw)*strength],age:0};
-    room.orbs.set(orb.id,{...orb,pos:orb.from.slice(),velocity:orb.velocity.slice()});
+    const strength=23.5*Math.cos(p.pitch);
+    const arc={from:position(p),velocity:[-Math.sin(p.yaw)*strength,7.1+Math.sin(p.pitch)*12,-Math.cos(p.yaw)*strength]};
+    const {time,landing}=traceOrb(room.map,arc);
+    const orb={id:++room.serial,owner:p.id,...arc,time};
+    room.orbs.set(orb.id,{...orb,pos:landing,age:0});
     return {...orb,type:'throw'};
   }
+  function orbPosition(orb,time){
+    const point=orb.from.map((v,i)=>v+orb.velocity[i]*time);
+    point[1]-=.5*W.gravity*time*time;
+    return point;
+  }
+  // The map is static, so trace landing once and share the flight time with all clients.
+  function traceOrb(map,arc){
+    const fuse=1.35,step=1/60;
+    let from=arc.from;
+    for(let t=0;t<fuse;){
+      const next=Math.min(fuse,t+step),to=orbPosition(arc,next);
+      const delta=to.map((v,i)=>v-from[i]);
+      const fraction=obstacle(map,from,delta,1);
+      if(fraction<1){
+        const safe=Math.max(0,fraction-.002);
+        return {time:t+(next-t)*fraction,landing:from.map((v,i)=>v+delta[i]*safe)};
+      }
+      from=to;t=next;
+    }
+    return {time:fuse,landing:from};
+  }
   function moveOrb(room,orb,now,dt,effects){
-    const delta=orb.velocity.map(v=>v*dt);
-    delta[1]-=W.gravity*dt*dt/2;
-    orb.velocity[1]-=W.gravity*dt;
-    const stop=obstacle(room.map,orb.pos,delta,1);
-    orb.pos=orb.pos.map((v,i)=>v+delta[i]*Math.max(0,stop-(stop<1 ? .002:0)));
     orb.age+=dt;
-    if(stop>=1 && orb.age<1.1)return true;
+    if(orb.age<orb.time)return true;
     effects.push({type:'burst',id:orb.id,gear:0,to:orb.pos,radius:4.5});
     const owner=room.players.get(orb.owner);
     if(owner){
@@ -279,6 +315,6 @@
         ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,life,coins,owned,scope,flux,repair,back:Math.max(0,back-now),
           shield:Math.max(0,shield-now),cool:Math.max(0,ready-now),slow:Math.max(0,slow-now),burn:!!burn}))};
   }
-  const api={create,add,step,launch,control,snapshot,gear,items,buy,use,active,killCoins,duration,maxHP};
+  const api={create,add,step,launch,control,snapshot,gear,items,buy,use,orbPosition,active,killCoins,duration,maxHP};
   if(typeof module==='object')module.exports=api;else root.Match=api;
 })(globalThis);

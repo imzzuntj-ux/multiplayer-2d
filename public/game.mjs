@@ -1,8 +1,21 @@
-import {visuals} from './visuals.mjs?v=050';
-import {createShop} from './shop.mjs?v=050';
+import {visuals} from './visuals.mjs?v=051';
+import {createShop} from './shop.mjs?v=051';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
 const keys=new Set();
+const aimKey='afterlight.aimMode';
+let aimMode='toggle';
+try{if(localStorage.getItem(aimKey)==='hold')aimMode='hold';}catch{}
+const settings=$('settings');
+for(const option of settings.querySelectorAll('input[name="aim-mode"]')){
+  option.checked=option.value===aimMode;
+  option.addEventListener('change',()=>{
+    if(!option.checked)return;
+    aimMode=option.value;
+    try{localStorage.setItem(aimKey,aimMode);}catch{}
+  });
+}
+$('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
 let layout=W.maps[0],toast='',toastUntil=0;
@@ -14,7 +27,8 @@ const icons=[
   'M12 2Q24 14 17 20Q12 24 6 19Q2 15 7 8L9 13Z M12 13 15 19 9 19Z',
   'M12 1V23 M2 6 22 18 M2 18 22 6 M8 4 12 8 16 4 M8 20 12 16 16 20',
   'M14 1 4 14H11L9 23 20 9H13Z',
-  'M12 2 21 7 21 17 12 22 3 17 3 7Z M12 7 17 12 12 17 7 12Z'
+  'M12 2 21 7 21 17 12 22 3 17 3 7Z M12 7 17 12 12 17 7 12Z',
+  'M3 14 9 6 14 6 21 12 14 18 9 18Z M6 14 14 14 18 11 M11 10 15 10 17 12'
 ];
 for(const parent of ['choices','slots'])M.gear.forEach((g,i)=>{
   const b=document.createElement(parent==='slots'?'div':'button');
@@ -30,7 +44,7 @@ function select(i){
   const g=M.gear[i];
   for(const parent of ['choices','slots'])Array.from($(parent).children).forEach((b,n)=>b.classList.toggle('active',n===i));
   document.documentElement.style.setProperty('--accent',g.color);
-  $('index').textContent='CORE 0'+(i+1)+' / 06';
+  $('index').textContent='CORE 0'+(i+1)+' / '+String(M.gear.length).padStart(2,'0');
   $('device').textContent=$('current').textContent=g.name;
   $('description').textContent=g.description+' · '+g.damage+' 피해 · '+g.range+' m · '+g.special;
 }
@@ -44,7 +58,7 @@ function tone(i,win=false){
   const osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;
   const [hz,end,len,type]=win?[700,1450,.18,'sine']:[
     [880,245,.19,'sine'],[195,39,.55,'triangle'],[320,90,.16,'sawtooth'],
-    [1050,1780,.28,'sine'],[160,920,.12,'square'],[80,430,.43,'triangle']
+    [1050,1780,.28,'sine'],[160,920,.12,'square'],[80,430,.43,'triangle'],[220,53,.19,'triangle']
   ][i];
   osc.type=type;osc.frequency.setValueAtTime(hz,t);osc.frequency.exponentialRampToValueAtTime(end,t+len);
   gain.gain.setValueAtTime(type==='square'||type==='sawtooth' ? .028:.10,t);
@@ -170,8 +184,8 @@ window.addEventListener('wheel',e=>{
   if(mode && e.deltaY){
     e.preventDefault();
     let i=selected;
-    for(let n=0;n<6;n++){
-      i=(i+Math.sign(e.deltaY)+6)%6;
+    for(let n=0;n<M.gear.length;n++){
+      i=(i+Math.sign(e.deltaY)+M.gear.length)%M.gear.length;
       if(target.owned&(1<<i)){select(i);break;}
     }
   }
@@ -189,14 +203,23 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();if(!e.repeat)action('jump');return;
   }
   if(!e.repeat && e.code==='KeyQ'){
-    if(target.scope)zoom=!zoom;else notify('상점 B에서 포커스 조준경을 구매해 줘.');
+    e.preventDefault();
+    if(target.back)return;
+    if(target.scope)zoom=aimMode==='hold'||!zoom;
+    else notify('상점 B에서 포커스 조준경을 구매해 줘.');
   }
   if(!e.repeat && e.code==='KeyG')action('flux');
   if(!e.repeat && e.code==='KeyH')action('repair');
-  if(/^Digit[1-6]$/.test(e.code))select(Number(e.code.at(-1))-1);
+  if(/^Digit[1-9]$/.test(e.code)){
+    const choice=Number(e.code.at(-1))-1;
+    if(choice<M.gear.length)select(choice);
+  }
   if(/^(Key[WASD]|Arrow|Shift)/.test(e.code)){e.preventDefault();keys.add(e.code);}
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{
+  keys.delete(e.code);
+  if(e.code==='KeyQ'&&aimMode==='hold')zoom=false;
+});
 window.addEventListener('blur',()=>{if(room)pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&room)pause();});
 function input(){
@@ -275,8 +298,9 @@ function effect(e){
     if(e.type==='repair'&&e.owner===id)notify('수리 셀 사용');
     return;
   }
-  if(e.type==='launch'){
-    gfx.flight(e,e.owner===id);
+  if(e.type==='launch'||e.type==='melee'){
+    if(e.type==='melee')gfx.swing(e,e.owner===id);
+    else gfx.flight(e,e.owner===id);
     if(e.owner===id)tone(e.gear);
     return;
   }

@@ -30,7 +30,7 @@ test('waiting room, eight places and balanced teams',()=>{
   assert.deepEqual([...room.players.values()].map(p=>p.team),[0,1,0,1,0,1,0,1]);
   assert.equal(M.add(room,'9','X',2000),undefined);
 });
-for(const [i,g] of M.gear.entries())test(g.name+' travels and removes only its base HP',()=>{
+for(const [i,g] of M.gear.entries())if(!g.melee)test(g.name+' travels and removes only its base HP',()=>{
   const {room,p,q}=scenario(i);
   const shot=M.launch(room,p,2000);
   assert.equal(shot.type,'launch');
@@ -191,8 +191,54 @@ test('flux and repair are consumable, and flux awards area damage',()=>{
   assert.equal(M.use(room,p,'repair',2000),undefined);
   p.hp=50;assert.equal(M.use(room,p,'repair',2000).type,'repair');assert.equal(p.hp,85);
   assert.equal(M.use(room,p,'repair',2000),undefined);
-  q.z=0;
+  p.pitch=0;q.z=-9;
   const orb=M.use(room,p,'flux',2000);assert.equal(orb.type,'throw');assert.equal(p.flux,1);
-  for(let t=2020;t<3200;t+=20)M.step(room,t,.02);
+  assert.ok(M.orbPosition(orb,orb.time)[2]<-8);
+  assert.ok(M.orbPosition(orb,.4)[1]>orb.from[1]);
+  for(let t=2020;t<3400;t+=20)M.step(room,t,.02);
   assert.equal(q.hp,64);
+});
+
+test('flux collides with walls along its arc and bursts on the near side',()=>{
+  const {p,q,room}=scenario();
+  p.pitch=0;q.z=4;
+  room.map.blocks=[{x:6,y:0,z:6,w:3,d:1,h:4.5}];
+  assert.ok(M.buy(room,p,'flux',1).ok);
+  const orb=M.use(room,p,'flux',2000);
+  assert.ok(orb.time<.5);
+  let impact;
+  for(let t=2020;t<2500;t+=20){
+    impact??=M.step(room,t,.02).find(event=>event.type==='burst');
+  }
+  assert.ok(impact.to[2]>6.5);
+  assert.equal(q.hp,100);
+});
+test('RIFT must be bought and hits the nearest visible opponent within 2.6 m',()=>{
+  const {p,q,room}=scenario(0,'team');
+  q.z=14;
+  const ally=M.add(room,'a','ALLY',0);
+  Object.assign(ally,{x:6,z:15});
+  M.control(p,{yaw:0,pitch:0,gear:6},2000);
+  assert.equal(p.gear,0);
+  assert.ok(M.buy(room,p,'gear6',1).ok);
+  assert.equal(p.coins,580);
+  assert.equal(p.gear,6);
+  assert.equal(M.launch(room,p,2000).type,'melee');
+  const hit=M.step(room,2020,.02).find(event=>event.type==='damage');
+  assert.equal(hit.target,q.id);assert.equal(hit.head,false);assert.equal(hit.amount,38);
+  assert.equal(ally.hp,100);
+  assert.equal(M.launch(room,p,2100),undefined);
+
+  q.z=13.25;p.zoom=true;
+  assert.equal(M.launch(room,p,2600).distance,2.6);
+  assert.deepEqual(M.step(room,2620,.02),[]);
+
+  Object.assign(q,{x:7.9,z:15.7});
+  M.launch(room,p,3200);
+  assert.deepEqual(M.step(room,3220,.02),[]);
+
+  Object.assign(q,{x:6,z:14});
+  room.map.blocks=[{x:6,y:0,z:15,w:2,d:.25,h:3}];
+  M.launch(room,p,3800);
+  assert.deepEqual(M.step(room,3820,.02),[]);
 });

@@ -133,3 +133,19 @@ h2{font-size:clamp(30px,3vw,55px);letter-spacing:-.03em}
  .shop-header,.shop-footer,.shop-body{padding-inline:12px}
  #bottom #wallet{bottom:88px}
 }
+
+.lobby-actions{display:flex;align-items:center;gap:14px}
+#settings-open{min-height:34px;padding:0 13px;font-size:12px}
+#settings{width:min(418px,92vw);color:#edfbff;background:#101d30;border:1px solid #58778f;border-radius:12px;padding:24px;box-shadow:0 24px 80px #000a}
+#settings::backdrop{background:#020813b8;backdrop-filter:blur(5px)}
+#settings h2{margin:0 0 20px;font-size:28px}
+#settings fieldset{margin:0 0 18px;padding:0;border:0;display:grid;gap:8px}
+#settings legend{margin-bottom:9px;color:#b7d4e8;font-weight:700;font-size:14px}
+#settings kbd{border:1px solid #75b2cb65;border-radius:4px;display:inline-block;margin-left:5px;padding:1px 6px;color:var(--ice)}
+.aim-option{display:flex;align-items:center;gap:12px;padding:12px;background:#16293f;border:1px solid var(--line);border-radius:7px;cursor:pointer}
+.aim-option:has(input:checked){border-color:var(--ice);background:#1b354b}
+.aim-option input{min-height:0;margin:0;accent-color:var(--ice)}
+.aim-option span{display:grid;gap:5px}
+.aim-option small{color:#b5cee2;font-weight:400}
+#settings .primary{width:100%;min-height:40px;font-size:14px}
+@media(min-width:860px){#shop-gear{grid-template-columns:repeat(4,minmax(0,1fr))}}
