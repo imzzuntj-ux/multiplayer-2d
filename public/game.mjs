@@ -1,5 +1,6 @@
 import {visuals} from './visuals.mjs?v=051';
 import {createShop} from './shop.mjs?v=051';
+import {createGameAudio} from './audio.mjs?v=053';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
 const keys=new Set();
@@ -35,8 +36,8 @@ $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
 let layout=W.maps[0],toast='',toastUntil=0;
-const shop=createShop(purchase);
-let mode='',shopReturnMode='',dragging=false,held=false,nextTag=0,sound=true,ctx,flash=0,feed=[],lastBoard='';
+const shop=createShop(purchase),sfx=createGameAudio();
+let mode='',shopReturnMode='',dragging=false,held=false,nextTag=0,sound=true,flash=0,feed=[],lastBoard='';
 const icons=[
   'M12 2 21 12 12 22 3 12Z M12 7 16 12 12 17 8 12Z',
   'M2 12Q12 1 22 12Q12 23 2 12Z M12 2Q23 12 12 22Q1 12 12 2Z',
@@ -65,23 +66,12 @@ function select(i){
   $('description').textContent=g.description+' · '+g.damage+' 피해 · '+g.range+' m · '+g.special;
 }
 select(0);
-function audio(){
-  if(!sound || !window.AudioContext)return;
-  ctx??=new AudioContext();ctx.resume().catch(()=>{});
-}
-function tone(i,win=false){
-  if(!ctx || !sound)return;
-  const osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;
-  const [hz,end,len,type]=win?[700,1450,.18,'sine']:[
-    [880,245,.19,'sine'],[195,39,.55,'triangle'],[320,90,.16,'sawtooth'],
-    [1050,1780,.28,'sine'],[160,920,.12,'square'],[80,430,.43,'triangle'],[220,53,.19,'triangle']
-  ][i];
-  osc.type=type;osc.frequency.setValueAtTime(hz,t);osc.frequency.exponentialRampToValueAtTime(end,t+len);
-  gain.gain.setValueAtTime(type==='square'||type==='sawtooth' ? .028:.10,t);
-  gain.gain.exponentialRampToValueAtTime(.0001,t+len);
-  osc.connect(gain).connect(ctx.destination);osc.start(t);osc.stop(t+len);
-}
-$('audio').onclick=()=>{sound=!sound;audio();$('audio').textContent=sound?'소리 켬':'소리 끔';};
+function audio(){sfx.unlock();}
+$('audio').onclick=()=>{
+  sound=!sound;
+  sfx.setEnabled(sound);
+  $('audio').textContent=sound?'소리 켬':'소리 끔';
+};
 function ready(){
   $('create').disabled=$('join').disabled=!gfx||!socket.connected||pending;
   $('solo').disabled=!gfx||pending;
@@ -318,29 +308,46 @@ function action(name){
   }else if(socket.connected)socket.emit('action',data);
 }
 function effect(e){
-  if(e.type==='throw'){gfx.throwOrb(e);return;}
+  if(e.type==='throw'){
+    gfx.throwOrb(e);
+    sfx.play('throw',e.owner===id?null:e.from,me);
+    return;
+  }
   if(['zone','burst','repair'].includes(e.type)){
     gfx.area(e);
+    sfx.play(e.type,e.owner===id?null:e.to,me);
     if(e.type==='repair'&&e.owner===id)notify('수리 셀 사용');
     return;
   }
   if(e.type==='launch'||e.type==='melee'){
     if(e.type==='melee')gfx.swing(e,e.owner===id);
     else gfx.flight(e,e.owner===id);
-    if(e.owner===id)tone(e.gear);
+    sfx.attack(e.gear,e.owner===id?null:e.from,me);
     return;
   }
-  if(e.type==='impact'){gfx.endFlight(e);return;}
-  if(e.type==='chain'){gfx.effect(e,false);return;}
+  if(e.type==='impact'){
+    gfx.endFlight(e);
+    sfx.play('wall',e.to,me);
+    return;
+  }
+  if(e.type==='chain'){
+    gfx.effect(e,false);
+    sfx.play('chain',e.to,me);
+    return;
+  }
   if(e.type!=='damage')return;
   const now=performance.now();
   if(e.owner===id){
     flash=now+620;
     const hit=e.head?'헤드샷 · ':'';
     hitText=hit+(e.down?'격파 · +'+M.killCoins+' 코인':'−'+e.amount+' HP');
-    tone(e.head?4:0,true);
+    sfx.play(e.down?'down':e.head?'head':'hit');
   }
-  if(e.target===id){hurt=now+240;if(e.down){held=false;tone(1);}}
+  if(e.target===id){
+    hurt=now+240;
+    if(e.down)held=false;
+    sfx.play(e.down?'down':e.head?'head':'hit',null,null,.75);
+  }else if(e.owner!==id)sfx.play(e.down?'down':e.head?'head':'hit',e.to,me,.58);
   if(e.down){
     const name=k=>state.players.find(p=>p.id===k)?.name||'ROBOT';
     feed.unshift({text:name(e.owner)+'  ›  '+name(e.target),until:now+3500});
