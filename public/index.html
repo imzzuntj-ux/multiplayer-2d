@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.5.1</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=051">
+<title>AFTERLIGHT · 0.5.2</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=052">
 </head>
 <body>
 <div id="view"></div>
@@ -25,7 +25,7 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.5.1</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.5.2</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
@@ -41,6 +41,10 @@
         <span><b>누르는 동안</b><small>Q를 누르고 있는 동안 조준하고, 떼면 해제</small></span>
       </label>
     </fieldset>
+    <div class="sensitivity-control">
+      <div><label for="mouse-sensitivity">마우스 감도</label><output id="sensitivity-value" for="mouse-sensitivity">100%</output></div>
+      <input id="mouse-sensitivity" type="range" min="25" max="250" step="5" value="100">
+    </div>
     <button class="primary">완료</button>
   </form>
 </dialog>
@@ -85,6 +89,6 @@
 </section>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/world.js?v=051"></script><script src="/match.js?v=051"></script>
-<script type="module" src="/game.mjs?v=051"></script>
+<script type="module" src="/game.mjs?v=052"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>

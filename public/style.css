@@ -149,3 +149,8 @@ h2{font-size:clamp(30px,3vw,55px);letter-spacing:-.03em}
 .aim-option small{color:#b5cee2;font-weight:400}
 #settings .primary{width:100%;min-height:40px;font-size:14px}
 @media(min-width:860px){#shop-gear{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.sensitivity-control{display:grid;gap:8px;margin:0 0 18px;color:#d2e6f6;font-size:14px}
+.sensitivity-control>div{display:flex;justify-content:space-between;align-items:center}
+.sensitivity-control output{font:bold 14px monospace;color:var(--ice)}
+#mouse-sensitivity{width:100%;height:22px;min-height:0;margin:0;padding:0;border:0;background:transparent;accent-color:var(--ice);cursor:pointer}

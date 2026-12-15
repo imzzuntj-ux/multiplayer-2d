@@ -15,12 +15,28 @@ for(const option of settings.querySelectorAll('input[name="aim-mode"]')){
     try{localStorage.setItem(aimKey,aimMode);}catch{}
   });
 }
+const sensitivityKey='afterlight.mouseSensitivity';
+const sensitivityInput=$('mouse-sensitivity');
+try{
+  const saved=Number(localStorage.getItem(sensitivityKey));
+  if(saved>=Number(sensitivityInput.min)&&saved<=Number(sensitivityInput.max))sensitivityInput.value=saved;
+}catch{}
+let sensitivity=sensitivityInput.valueAsNumber/100;
+function updateSensitivity(){
+  sensitivity=sensitivityInput.valueAsNumber/100;
+  $('sensitivity-value').textContent=sensitivityInput.value+'%';
+}
+updateSensitivity();
+sensitivityInput.addEventListener('input',()=>{
+  updateSensitivity();
+  try{localStorage.setItem(sensitivityKey,sensitivityInput.value);}catch{}
+});
 $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
 let layout=W.maps[0],toast='',toastUntil=0;
 const shop=createShop(purchase);
-let mode='',dragging=false,held=false,nextTag=0,sound=true,ctx,flash=0,feed=[],lastBoard='';
+let mode='',shopReturnMode='',dragging=false,held=false,nextTag=0,sound=true,ctx,flash=0,feed=[],lastBoard='';
 const icons=[
   'M12 2 21 12 12 22 3 12Z M12 7 16 12 12 17 8 12Z',
   'M2 12Q12 1 22 12Q12 23 2 12Z M12 2Q23 12 12 22Q1 12 12 2Z',
@@ -79,7 +95,7 @@ function pause(){
   $('overlay').hidden=!room||state?.phase==='result'||!$('shop').hidden;
 }
 function lobby(message=''){
-  $('shop').hidden=true;buying=false;gfx?.setMap(W.maps[0]);
+  $('shop').hidden=true;shopReturnMode='';buying=false;gfx?.setMap(W.maps[0]);
   room='';id='';solo=pending=false;sim=state=target=me=null;flash=hurt=toastUntil=0;pause();gfx?.clear();
   $('play').hidden=true;$('lobby').hidden=false;$('results').hidden=true;
   $('message').textContent=message;ready();
@@ -105,7 +121,7 @@ function apply(s){
   if(!(p.owned&(1<<selected)))select(0);
   if(changed){
     feed=[];lastBoard='';flash=hurt=0;gfx.clear();$('results').hidden=s.phase!=='result';
-    if(s.phase==='result'){$('shop').hidden=true;pause();}
+    if(s.phase==='result'){$('shop').hidden=true;shopReturnMode='';pause();}
     else if(newRound && !solo)openShop();
   }
 }
@@ -150,18 +166,17 @@ $('copy').onclick=async()=>{
   setTimeout(()=>$('copy').textContent='코드 복사',1200);
 };
 function drag(){
-  if(!room||state.phase==='result'||!$('shop').hidden||document.pointerLockElement)return;
-  mode='drag';$('overlay').hidden=true;audio();
+  if(!room||state.phase==='result'||!$('shop').hidden)return;
+  resetInput();mode='drag';$('overlay').hidden=true;audio();
+}
+async function lock(){
+  if(!room||state.phase==='result'||!$('shop').hidden)return;
+  // Keep controls available if the browser denies pointer lock on this input.
+  drag();
+  try{await gfx.canvas.requestPointerLock?.();}catch{}
 }
 $('drag').onclick=drag;
-$('lock').onclick=async()=>{
-  audio();
-  try{
-    if(!gfx.canvas.requestPointerLock)return drag();
-    await gfx.canvas.requestPointerLock();
-  }catch{drag();}
-};
-document.addEventListener('pointerlockerror',drag);
+$('lock').onclick=lock;
 document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===gfx?.canvas && room && $('shop').hidden && state.phase!=='result'){
     resetInput();mode='lock';$('overlay').hidden=true;
@@ -170,9 +185,10 @@ document.addEventListener('pointerlockchange',()=>{
 window.addEventListener('contextmenu',e=>{if(mode)e.preventDefault();});
 window.addEventListener('mousemove',e=>{
   if(!me || !(mode==='lock'||(mode==='drag'&&dragging)))return;
-  const a=me.yaw-e.movementX*(mode==='drag' ? .005:.0022);
+  const speed=(mode==='drag' ? .005:.0022)*sensitivity;
+  const a=me.yaw-e.movementX*speed;
   me.yaw=Math.atan2(Math.sin(a),Math.cos(a));
-  me.pitch=Math.max(-1.45,Math.min(1.45,me.pitch-e.movementY*(mode==='drag' ? .005:.0022)));
+  me.pitch=Math.max(-1.45,Math.min(1.45,me.pitch-e.movementY*speed));
 });
 window.addEventListener('mousedown',e=>{
   if(!mode||e.target.closest?.('button'))return;
@@ -196,7 +212,11 @@ window.addEventListener('keydown',e=>{
     if($('shop').hidden)openShop();else closeShop();
     return;
   }
-  if(e.code==='Escape'&&!$('shop').hidden)return closeShop();
+  if(e.code==='Escape'&&!$('shop').hidden){
+    e.preventDefault();
+    if(!e.repeat)closeShop();
+    return;
+  }
   if(!mode)return;
   if(e.code==='Escape')return pause();
   if(e.code==='Space'){
@@ -235,7 +255,8 @@ function notify(message){
   toast=message;toastUntil=performance.now()+2100;
 }
 function openShop(){
-  if(!room||state.phase==='result')return;
+  if(!room||state.phase==='result'||!$('shop').hidden)return;
+  shopReturnMode=mode;
   $('shop').hidden=false;pause();
   $('shop-map').textContent=layout.name+' · '+layout.subtitle;
   $('shop-feedback').textContent='장비와 조준경은 경기 중 유지돼.';
@@ -243,8 +264,13 @@ function openShop(){
   $('shop-close').focus();
 }
 function closeShop(){
-  $('shop').hidden=true;pause();
-  $('lock').focus();
+  if($('shop').hidden)return;
+  const resume=shopReturnMode;
+  shopReturnMode='';
+  $('shop').hidden=true;
+  if(resume==='lock')lock();
+  else if(resume==='drag')drag();
+  else {pause();$('lock').focus();}
 }
 $('shop-open').onclick=openShop;
 $('shop-close').onclick=closeShop;
