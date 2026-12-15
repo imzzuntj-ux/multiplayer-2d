@@ -36,7 +36,7 @@ io.on('connection',socket=>{
     let key,room;
     if(data.create===true){
       if(rooms.size>=64)return ack({ok:false,error:'방이 가득 찼습니다.'});
-      key=code();room=Match.create();rooms.set(key,room);
+      key=code();room=Match.create(data.mode);rooms.set(key,room);
     }else{
       key=typeof data.code==='string'?data.code.trim().toUpperCase():'';
       room=rooms.get(key);
@@ -59,7 +59,7 @@ io.on('connection',socket=>{
     const key=socket.data.room,room=rooms.get(key),p=room?.players.get(socket.id);
     if(!p || p.life!==data.life || room.round!==data.round)return;
     Match.control(p,data,now);
-    const event=Match.tag(room,p,now);
+    const event=Match.launch(room,p,now);
     if(event)io.to(key).emit('effect',event);
   });
   socket.on('leave',()=>leave(socket));
@@ -70,7 +70,8 @@ const ticker=setInterval(()=>{
   const now=Date.now(),dt=Math.min(.1,Math.max(0,(now-previous)/1000));
   previous=now;
   for(const [key,room] of rooms){
-    Match.step(room,now,dt);
+    const effects=Match.step(room,now,dt);
+    for(const event of effects)io.to(key).emit('effect',event);
     io.to(key).volatile.emit('state',Match.snapshot(room,now));
   }
 },50);

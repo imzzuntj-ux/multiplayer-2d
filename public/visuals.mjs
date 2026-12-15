@@ -119,9 +119,12 @@ function robot(scene,p){
   }
   const orb=mesh(g,new T.OctahedronGeometry(.17),lit(gear[p.gear].color),.44,.78,-.32);
   const shield=mesh(g,new T.SphereGeometry(1.05,12,8),new T.MeshBasicMaterial({color:p.color,transparent:true,opacity:.18,wireframe:true}),0,.92,0);
+  const health=group(g);health.position.y=2.14;
+  box(health,lit(0x132236),.92,.095,.022);
+  const healthFill=box(health,lit(p.color),.86,.051,.025,0,0,.014);
   const base=ring(g,glow,.58,.023,0,.03,0);base.rotation.x=Math.PI/2;
   g.position.set(p.x,0,p.z);
-  return {g,legs,orb,shield,life:p.life};
+  return {g,legs,orb,shield,armor,glow,health,healthFill,life:p.life};
 }
 function arena(scene){
   // Batch the station, runway lights and skyline by material.
@@ -204,7 +207,50 @@ export function visuals(view){
   arena(scene);
   const glow=glowTexture(),models=gear.map((_,i)=>device(i,glow));
   for(const m of models)front.add(m.root);
-  const robots=new Map(),effects=[];
+  const robots=new Map(),effects=[],flights=new Map();
+  function flight(e,local){
+    const g=gear[e.gear],obj=new T.Group(),spin=group(obj),light=lit(g.color);
+    const from=new T.Vector3(...e.from),dir=new T.Vector3(...e.dir);
+    obj.position.copy(from);obj.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),dir);
+    if(e.gear===0){
+      mesh(spin,new T.OctahedronGeometry(.19),light).scale.z=3.2;
+      ring(spin,light,.21,.025,0,0,-.4);
+    }else if(e.gear===1){
+      mesh(spin,new T.IcosahedronGeometry(.32,1),lit(0x31134a));
+      ring(spin,light,.46,.053).rotation.y=.85;
+      ring(spin,light,.46,.026).rotation.x=1.04;
+    }else if(e.gear===2){
+      const core=mesh(spin,new T.IcosahedronGeometry(.29),light);
+      core.scale.set(.78,.78,2.4);
+      for(let j=0;j<6;j++)mesh(spin,new T.TetrahedronGeometry(.14),light,
+        .24*Math.sin(j),.24*Math.cos(j),-j*.1);
+    }else if(e.gear===3){
+      mesh(spin,new T.OctahedronGeometry(.25),light).scale.z=2.6;
+      for(let j=0;j<6;j++){
+        const branch=group(spin);branch.rotation.z=j*Math.PI/3;
+        mesh(branch,new T.OctahedronGeometry(.11),light,0,.3,-.14).scale.y=2.4;
+      }
+    }else if(e.gear===4){
+      const path=[new T.Vector3(0,0,.31),new T.Vector3(-.14,.1,.04),new T.Vector3(.19,0,-.28),
+        new T.Vector3(-.12,-.12,-.58),new T.Vector3(0,.08,-.85)];
+      const wire=new T.Line(new T.BufferGeometry().setFromPoints(path),new T.LineBasicMaterial({color:g.color}));
+      spin.add(wire);
+      mesh(spin,new T.OctahedronGeometry(.11),light).scale.z=3;
+    }else{
+      mesh(spin,new T.SphereGeometry(.2,12,8),lit(0x10071b));
+      ring(spin,light,.37,.039);ring(spin,light,.30,.023,0,0,-.42);
+    }
+    const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:g.color,depthWrite:false,blending:T.AdditiveBlending,opacity:.85}));
+    halo.scale.setScalar(e.gear===1?2.4:1.35);obj.add(halo);
+    scene.add(obj);
+    if(local)kick=1;
+    flights.set(e.id,{obj,spin,from,dir,speed:g.speed,max:e.distance,age:0,gear:e.gear});
+  }
+  function endFlight(e){
+    const old=flights.get(e.id);
+    if(old){dispose(old.obj);flights.delete(e.id);}
+    effect({...e,from:e.to},false,true);
+  }
   let kick=0,bob=0,fov=73;
   function resize(){
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
@@ -212,7 +258,7 @@ export function visuals(view){
     for(const c of [camera,lens]){c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();}
   }
   resize();addEventListener('resize',resize);
-  function effect(e,local){
+  function effect(e,local,impact=false){
     const color=gear[e.gear].color,g=group(scene);
     const a=new T.Vector3(...e.from),b=new T.Vector3(...e.to);
     if(local){
@@ -220,7 +266,7 @@ export function visuals(view){
       a.copy(camera.position).add(new T.Vector3(.29,-.22,-.55).applyQuaternion(camera.quaternion));
     }
     const points=[a];
-    if(e.gear===4)for(let n=1;n<16;n++)points.push(a.clone().lerp(b,n/16).add(new T.Vector3().randomDirection().multiplyScalar(.14)));
+    if(e.gear===4&&!impact)for(let n=1;n<16;n++)points.push(a.clone().lerp(b,n/16).add(new T.Vector3().randomDirection().multiplyScalar(.14)));
     points.push(b);
     const mat=new T.MeshBasicMaterial({color,transparent:true,blending:T.AdditiveBlending,depthWrite:false});
     const length=a.distanceTo(b);
@@ -240,11 +286,12 @@ export function visuals(view){
     burst.add(new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(dots,3)),
       new T.PointsMaterial({color,transparent:true,size:e.gear===3?.13:.076})));
     if(effects.length>=24)dispose(effects.shift().g);
-    effects.push({g,burst,mat,age:0,reverse:e.gear===5||e.gear===1});
+    effects.push({g,burst,mat,age:0,reverse:e.gear===5||e.gear===1,size:e.gear===1?3.4:1});
   }
   function clear(){
     for(const r of robots.values())dispose(r.g);
-    robots.clear();for(const e of effects)dispose(e.g);effects.length=0;kick=0;
+    robots.clear();for(const f of flights.values())dispose(f.obj);flights.clear();
+    for(const e of effects)dispose(e.g);effects.length=0;kick=0;
   }
   function draw(t,dt,selected,me,others,progress,moving,running){
     const day=me ? .5+.5*Math.cos(progress*4*Math.PI):.03;
@@ -262,8 +309,15 @@ export function visuals(view){
         g.visible=!p.back;r.shield.visible=p.shield>0;
         r.orb.material.color.set(gear[p.gear].color);r.orb.rotation.y=t*3;
         const a=r.life!==p.life?1:1-Math.exp(-dt*18),d=Math.hypot(g.position.x-p.x,g.position.z-p.z);
-        r.life=p.life;g.position.x+=(p.x-g.position.x)*a;g.position.z+=(p.z-g.position.z)*a;
+        r.life=p.life;r.armor.color.set(p.color);r.armor.emissive.set(p.color);
+        r.shield.material.color.set(p.color);r.glow.color.set(p.color);g.position.x+=(p.x-g.position.x)*a;g.position.z+=(p.z-g.position.z)*a;
         g.rotation.y+=Math.atan2(Math.sin(p.yaw-g.rotation.y),Math.cos(p.yaw-g.rotation.y))*a;
+        r.health.visible=p.hp>0 && p.hp<100;
+        if(r.health.visible){
+          r.health.rotation.y=Math.atan2(me.x-g.position.x,me.z-g.position.z)-g.rotation.y;
+          r.healthFill.scale.x=p.hp/100;r.healthFill.position.x=-.43*(1-p.hp/100);
+          r.healthFill.material.color.set(p.color);
+        }
         r.legs[0].rotation.x=d>.02?Math.sin(t*(p.run?14:9))*.39:0;
         r.legs[1].rotation.x=-r.legs[0].rotation.x;
       }
@@ -274,10 +328,19 @@ export function visuals(view){
     const goal=me?(running?80:73):53;
     fov+= (goal-fov)*(1-Math.exp(-dt*10));camera.fov=fov;camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
+    for(const [id,f] of flights){
+      f.age+=dt;
+      const distance=f.age*f.speed;
+      if(distance>f.max){
+        dispose(f.obj);flights.delete(id);continue;
+      }
+      f.obj.position.copy(f.from).addScaledVector(f.dir,distance);
+      f.spin.rotation.z+=dt*[7,5,19,11,34,15][f.gear];
+    }
     for(let j=effects.length-1;j>=0;j--){
       const e=effects[j],u=(e.age+=dt)/.38;
       if(u>=1){dispose(e.g);effects.splice(j,1);continue;}
-      e.mat.opacity=Math.max(0,1-u*2.2);e.burst.scale.setScalar(.15+2*(e.reverse?1-u:u));
+      e.mat.opacity=Math.max(0,1-u*2.2);e.burst.scale.setScalar((.15+2*(e.reverse?1-u:u))*e.size);
       e.burst.children[1].material.opacity=1-u;
     }
     kick*=Math.exp(-dt*10);
@@ -289,5 +352,5 @@ export function visuals(view){
     m.animate(t,kick);
     renderer.clear();renderer.render(scene,camera);renderer.clearDepth();renderer.render(front,lens);
   }
-  return {draw,effect,clear,canvas:renderer.domElement};
+  return {draw,effect,flight,endFlight,clear,canvas:renderer.domElement};
 }

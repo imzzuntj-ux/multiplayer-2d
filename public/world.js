@@ -17,6 +17,6 @@
     if(clear(p.x,z))p.z=z;
     return p;
   }
-  const api={size,radius,blocks,spawn,move};
+  const api={size,radius,walk,blocks,spawn,move};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.World=api;
 })(globalThis);

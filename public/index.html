@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.3.0</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=030">
+<title>AFTERLIGHT · 0.4.0</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=040">
 </head>
 <body>
 <div id="view"></div>
@@ -12,9 +12,10 @@
   <section class="launch">
     <div class="kicker"><i></i> ENERGY TAG &nbsp; / &nbsp; 01</div>
     <h1>AFTER<span>LIGHT</span></h1>
-    <p>최대 8인 &nbsp; · &nbsp; 10분 개인전 &nbsp; · &nbsp; 태그 후 5초 복귀</p>
+    <p>최대 8인 · 10분 개인전 / 팀전</p>
     <div class="form">
       <input id="name" aria-label="닉네임" maxlength="16" placeholder="닉네임 입력" autocomplete="off">
+      <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option></select></label>
       <button id="create" class="primary" disabled>새 방 만들기 <span>↗</span></button>
       <div class="join"><input id="code" aria-label="방 코드" maxlength="8" placeholder="방 코드 8자리" autocomplete="off"><button id="join" disabled>방 참가</button></div>
       <button id="solo" disabled>▷ &nbsp; 개인 테스트 시작</button>
@@ -24,7 +25,7 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.3.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.4.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <section id="play" hidden>
   <div id="top"><div><b id="room"></b><button id="copy">코드 복사</button><small id="count"></small></div>
@@ -32,8 +33,10 @@
     <div><small id="perf"></small><button id="audio">소리 켬</button><button id="leave">나가기</button></div>
   </div>
   <div id="board"></div><div id="feed"></div>
+  <div id="map-panel"><canvas id="minimap" width="300" height="300" aria-label="미니맵"></canvas><small id="map-key">미니맵 · ▲ 나</small></div>
   <div id="reticle"></div><div id="notice" role="status"></div>
   <div id="bottom"><div><small>MY SCORE</small><b id="score">0</b></div>
+    <div id="hp"><small id="hp-label">HP</small><b id="health">100</b><div id="hp-meter"><div></div></div></div>
     <div id="slots"></div><div><b id="current"></b><div id="meter"><div></div></div></div>
   </div>
   <div id="overlay"><div class="panel">
@@ -45,10 +48,10 @@
     <p id="hint">잠금 없이 플레이할 때는 우클릭 드래그로 시점을 돌려.</p>
   </div></div>
   <div id="results" hidden><div class="panel"><div class="kicker">FINAL SCORE</div>
-    <h2>경기 종료</h2><div id="ranking"></div><p id="next"></p><button id="exit">로비로 돌아가기</button></div></div>
+    <h2>경기 종료</h2><p id="winner"></p><div id="ranking"></div><p id="next"></p><button id="exit">로비로 돌아가기</button></div></div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=030"></script><script src="/match.js?v=030"></script>
-<script type="module" src="/game.mjs?v=030"></script>
+<script src="/world.js?v=040"></script><script src="/match.js?v=040"></script>
+<script type="module" src="/game.mjs?v=040"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>
