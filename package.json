@@ -1,16 +1,17 @@
 {
   "name": "multiplayer-2d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check public/game.js"
+    "check": "node --check server.js && node --check public/world.js && node --check public/game.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "three": "0.170.0"
   }
 }
