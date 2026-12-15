@@ -3,9 +3,9 @@ const assert=require('node:assert/strict');
 const M=require('../public/match.js');
 const W=require('../public/world.js');
 function scenario(gear=0,mode='solo'){
-  const room=M.create(mode);
+  const room=M.create(mode,{...W.maps[0],blocks:[]},true);
   const p=M.add(room,'p','A',0),q=M.add(room,'q','B',0);
-  Object.assign(p,{x:6,z:16,yaw:0,gear});
+  Object.assign(p,{x:6,z:16,yaw:0,pitch:-.08,gear});
   Object.assign(q,{x:6,z:7,yaw:Math.PI});
   return {room,p,q};
 }
@@ -16,16 +16,16 @@ function shoot(room,p,at){
   const effects=[];
   for(let t=at+20;t<at+1500;t+=20){
     effects.push(...M.step(room,t,.02));
-    if(!room.shots.size)break;
+    if(!room.shots.size&&!room.fields.size)break;
   }
   return {shot,effects};
 }
 test('waiting room, eight places and balanced teams',()=>{
-  const room=M.create('team');
+  const room=M.create('team',W.maps[0]);
   M.add(room,'a','A',0);
   assert.equal(room.phase,'wait');
   for(let i=1;i<8;i++)assert.ok(M.add(room,String(i),'B',1000));
-  assert.equal(room.end,601000);
+  assert.equal(room.start,16000);assert.equal(room.end,616000);
   assert.equal(new Set([...room.players.values()].map(p=>p.x+','+p.z)).size,8);
   assert.deepEqual([...room.players.values()].map(p=>p.team),[0,1,0,1,0,1,0,1]);
   assert.equal(M.add(room,'9','X',2000),undefined);
@@ -38,7 +38,7 @@ for(const [i,g] of M.gear.entries())test(g.name+' travels and removes only its b
   assert.equal(M.launch(room,p,2010),undefined);
   const events=M.step(room,2010,.01);
   assert.equal(events.length,0);
-  for(let t=2030;t<2800;t+=20)M.step(room,t,.02);
+  for(let t=2030;t<2980;t+=20)M.step(room,t,.02);
   assert.equal(q.hp,100-g.damage);
   assert.equal(q.back,0);assert.equal(p.score,0);
 });
@@ -49,11 +49,12 @@ test('FROST slows movement, and the effect wears off after two seconds',()=>{
   assert.ok(Math.abs(drive(2800)-W.walk*.05*.65)<1e-8);
   assert.ok(Math.abs(drive(q.slow)-W.walk*.05)<1e-8);
 });
-test('INFERNO burn has two ticks, then clears',()=>{
+test('INFERNO burn has three ticks, then clears',()=>{
   const {room,p,q}=scenario(2);shoot(room,p,2000);
   const first=q.burn.at;
-  M.step(room,first,.02);assert.equal(q.hp,71);
-  M.step(room,first+1000,.02);assert.equal(q.hp,65);assert.equal(q.burn,null);
+  M.step(room,first,.02);assert.equal(q.hp,69);
+  M.step(room,first+1000,.02);assert.equal(q.hp,61);
+  M.step(room,first+2000,.02);assert.equal(q.hp,53);assert.equal(q.burn,null);
 });
 test('ARC chains once; VOID pierces two robots',()=>{
   for(const i of [4,5]){
@@ -68,6 +69,7 @@ test('ARC chains once; VOID pierces two robots',()=>{
 test('gravity pulls survivors and area damage stays on the near side of walls',()=>{
   const {room,p,q}=scenario(1);Object.assign(q,{x:6.5,z:7});
   const x=q.x;shoot(room,p,2000);assert.equal(q.hp,68);assert.ok(q.x<x);
+  room.map.blocks=[{x:0,y:0,z:0,w:5,d:5,h:3}];
   Object.assign(p,{x:0,z:7});Object.assign(q,{x:0,z:-3,hp:100});
   shoot(room,p,4000);assert.equal(q.hp,100);
 });
@@ -76,6 +78,7 @@ test('team shots and arc chains ignore teammates; KO counts and respawns in five
   const ally=M.add(room,'c','C',0);
   Object.assign(ally,{x:6,z:10});q.hp=29;
   const {effects}=shoot(room,p,2000);
+  assert.equal(p.coins,1150);
   const hit=effects.find(e=>e.type==='damage');
   assert.equal(hit.target,q.id);assert.equal(hit.down,true);
   assert.equal(ally.hp,100);assert.deepEqual(room.teams,[1,0]);assert.equal(p.score,1);
@@ -92,7 +95,7 @@ test('match expires, clears in-flight projectiles, and resets team scores and HP
   M.step(room,600000,.05);assert.equal(room.phase,'result');assert.equal(p.score,1);
   assert.equal(room.shots.size,0);assert.deepEqual(room.teams,[1,0]);
   M.step(room,612000,.05);assert.equal(room.round,2);assert.equal(p.score,0);assert.equal(q.hp,100);
-  assert.deepEqual(room.teams,[0,0]);
+  assert.deepEqual(room.teams,[0,0]);assert.equal(p.coins,900);
 });
 test('invalid input and stale movement',()=>{
   const {room,p}=scenario();
@@ -101,4 +104,95 @@ test('invalid input and stale movement',()=>{
   M.control(p,{dx:1,dz:1,run:true},1000);
   M.step(room,1050,.05);assert.ok(Math.hypot(p.x-6,p.z-16)<.351);
   const x=p.x;M.step(room,1500,.05);assert.equal(p.x,x);
+});
+
+test('precise headshot adds 50% and follows a jumping target',()=>{
+  const first=scenario();
+  first.p.pitch=0;
+  const hit=shoot(first.room,first.p,2000).effects.find(e=>e.type==='damage');
+  assert.equal(hit.head,true);assert.equal(hit.amount,36);
+  const {room,p,q}=scenario();
+  q.y=1.35;q.vy=0;q.grounded=false;
+  p.pitch=.14;
+  assert.equal(shoot(room,p,2000).effects.find(e=>e.type==='damage')?.head,true);
+});
+test('each arena has a walkable route up and down, an underpass and valid spawn points',()=>{
+  const routes=[
+    [0,26,0,-1],[ -24,-7,1,0],[-11,-21,0,1]
+  ];
+  const player=(x,z)=>({x,y:0,z,vy:0,grounded:true});
+  const run=(p,map,dx,dz,frames)=>{for(let i=0;i<frames;i++)W.motion(p,dx,dz,.02,false,map);};
+  for(const [index,layout] of W.maps.entries()){
+    const [x,z,dx,dz]=routes[index],p=player(x,z);
+    run(p,layout,dx,dz,157);
+    assert.ok(p.y>=3.2-1e-6,layout.id+' stair route must reach the upper deck, y='+p.y);
+    run(p,layout,-dx,-dz,180);
+    assert.ok(p.y<.01,layout.id+' stair route must return to the lower floor');
+    const platform=layout.blocks.find(b=>b.kind==='deck');
+    const under=player(platform.x+1.6,platform.z+1.5);
+    assert.ok(W.jump(under,layout));
+    run(under,layout,0,0,10);
+    assert.ok(under.y+W.height<=platform.y+.002);
+    for(const [sx,sz] of layout.spawn)assert.ok(!layout.blocks.some(b=>b.y<W.height &&
+      Math.abs(sx-b.x)<b.w/2+.38 && Math.abs(sz-b.z)<b.d/2+.38));
+  }
+});
+test('jump lifts the avatar, prevents a second jump in air and lands',()=>{
+  const {p,room}=scenario();
+  assert.equal(W.jump(p,room.map),true);
+  assert.equal(W.jump(p,room.map),false);
+  for(let i=0;i<21;i++)W.motion(p,0,0,.02,false,room.map);
+  assert.ok(p.y>1.25);
+  for(let i=0;i<26;i++)W.motion(p,0,0,.02,false,room.map);
+  assert.equal(p.y,0);assert.equal(p.grounded,true);
+});
+test('randomly assigned map is shared and persists during a room',()=>{
+  const original=Math.random;
+  try{
+    for(const [i,map] of W.maps.entries()){
+      Math.random=()=>(i+.4)/W.maps.length;
+      const room=M.create();
+      M.add(room,'A','A',0);M.add(room,'B','B',0);
+      assert.equal(M.snapshot(room,0).map,map.id);
+      assert.equal(M.snapshot(room,0).prep,15000);
+    }
+  }finally{Math.random=original;}
+});
+test('purchases persist through respawn, count caps apply and insufficient funds preserve balance',()=>{
+  const {p,room}=scenario();
+  assert.equal(M.buy(room,p,'flux',-1).ok,false);
+  assert.equal(M.buy(room,p,'gear3',1).ok,true);
+  assert.equal(p.coins,410);
+  assert.equal(M.buy(room,p,'gear3',1).ok,false);
+  assert.equal(M.buy(room,p,'gear4',1).ok,false);
+  assert.equal(p.coins,410);
+  assert.equal(M.buy(room,p,'scope',1).ok,true);
+  assert.equal(p.coins,80);
+  p.back=4000;M.step(room,4000,.02);
+  assert.deepEqual([p.gear,p.owned,p.coins,p.scope],[3,9,80,1]);
+});
+test('scope increases reach only after purchase and only while active',()=>{
+  const {p,room}=scenario();
+  M.control(p,{gear:5,zoom:true,yaw:0},1600);
+  assert.equal(p.gear,0);assert.equal(p.zoom,false);
+  assert.equal(M.buy(room,p,'scope',1).ok,true);
+  p.z=28;
+  M.control(p,{zoom:true,yaw:0},2000);
+  assert.equal(M.launch(room,p,2000).distance,52.5);
+  M.control(p,{zoom:false,yaw:0},2400);
+  assert.equal(M.launch(room,p,2400).distance,42);
+});
+test('flux and repair are consumable, and flux awards area damage',()=>{
+  const {p,q,room}=scenario();
+  assert.equal(M.buy(room,p,'repair',1).ok,true);
+  assert.equal(M.buy(room,p,'flux',1).ok,true);
+  assert.equal(M.buy(room,p,'flux',1).ok,true);
+  assert.equal(M.buy(room,p,'flux',1).ok,false);
+  assert.equal(M.use(room,p,'repair',2000),undefined);
+  p.hp=50;assert.equal(M.use(room,p,'repair',2000).type,'repair');assert.equal(p.hp,85);
+  assert.equal(M.use(room,p,'repair',2000),undefined);
+  q.z=0;
+  const orb=M.use(room,p,'flux',2000);assert.equal(orb.type,'throw');assert.equal(p.flux,1);
+  for(let t=2020;t<3200;t+=20)M.step(room,t,.02);
+  assert.equal(q.hp,64);
 });

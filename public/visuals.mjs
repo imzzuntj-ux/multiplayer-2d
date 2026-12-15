@@ -123,34 +123,43 @@ function robot(scene,p){
   box(health,lit(0x132236),.92,.095,.022);
   const healthFill=box(health,lit(p.color),.86,.051,.025,0,0,.014);
   const base=ring(g,glow,.58,.023,0,.03,0);base.rotation.x=Math.PI/2;
-  g.position.set(p.x,0,p.z);
+  g.position.set(p.x,p.y,p.z);
   return {g,legs,orb,shield,armor,glow,health,healthFill,life:p.life};
 }
-function arena(scene){
+function arena(scene,layout){
   // Batch the station, runway lights and skyline by material.
   const batches=new Map();
   function block(color,w,h,d,x,y,z){
     if(!batches.has(color))batches.set(color,[]);
     batches.get(color).push(new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z));
   }
-  const frost='#72eaff',amber='#ffad5e',navy=0x1d314c,wall=0x7193ac;
+  const [frost,amber,navy,wall]=[
+    ['#72eaff','#ffad5e',0x1d314c,0x7193ac],
+    ['#ffcb62','#ff8f54',0x343347,0x8b664f],
+    ['#53ffbe','#9281ff',0x223a44,0x548579]
+  ][layout.theme];
   block(0x3a536d,64,.2,64,0,-.1,0);
   const grid=new T.GridHelper(64,32,0x7195a8,0x263f54);grid.position.y=.008;scene.add(grid);
-  for(const b of W.blocks){
-    const {w,h,d,x,z}=b,tint=z<0?amber:frost;
-    block(wall,w,h,d,x,h/2,z);
-    block(navy,w+.02,.36,d+.02,x,h-.2,z);
-    block(navy,w+.03,.56,d+.03,x,.28,z);
-    block(tint,w+.04,.069,d+.04,x,h-.38,z);
-    for(const s of [-1,1]){
-      for(const q of [-1,1]){
-        block(navy,.34,h,.34,x+s*(w/2-.1),h/2,z+q*(d/2-.1));
-        block(tint,.36,.19,.36,x+s*(w/2-.1),.72,z+q*(d/2-.1));
+  for(const b of layout.blocks){
+    const {w,h,d,x,y,z,kind}=b,tint=z<0?amber:frost;
+    const material=kind==='deck'||kind==='stair'?navy:wall;
+    block(material,w,h,d,x,y+h/2,z);
+    if(kind==='deck' || kind==='stair'){
+      for(const side of [-1,1]){
+        block(tint,.042,.035,d,x+side*(w/2-.06),y+h+.008,z);
+        block(tint,w,.035,.042,x,y+h+.008,z+side*(d/2-.06));
       }
-      block(navy,w*.58,h*.49,.06,x,h*.54,z+s*d/2);
-      block(tint,w*.36,.08,.08,x,h*.54,z+s*d/2);
-      block(navy,.06,h*.49,d*.6,x+s*w/2,h*.54,z);
-      block(tint,.08,.08,d*.39,x+s*w/2,h*.54,z);
+      if(kind==='deck')block(tint,w*.6,.04,.1,x,y-.025,z);
+      continue;
+    }
+    block(navy,w+.014,.16,d+.014,x,y+h-.08,z);
+    block(navy,w+.014,.23,d+.014,x,y+.12,z);
+    block(tint,w+.022,.055,d+.022,x,y+h-.21,z);
+    for(const side of [-1,1]){
+      block(navy,w*.64,h*.48,.045,x,y+h*.5,z+side*d/2);
+      block(tint,w*.42,.05,.062,x,y+h*.54,z+side*d/2);
+      block(navy,.045,h*.48,d*.68,x+side*w/2,y+h*.5,z);
+      block(tint,.062,.048,d*.52,x+side*w/2,y+h*.54,z);
     }
   }
   for(let s of [-1,1]){
@@ -204,10 +213,16 @@ export function visuals(view){
       gl_FragColor=vec4(sky,1.);
     }`
   }));
-  arena(scene);
+  let layout=group(scene);
+  let mapId=W.maps[0].id;
+  arena(layout,W.maps[0]);
+  function setMap(map){
+    if(map.id===mapId)return;
+    dispose(layout);layout=group(scene);mapId=map.id;arena(layout,map);
+  }
   const glow=glowTexture(),models=gear.map((_,i)=>device(i,glow));
   for(const m of models)front.add(m.root);
-  const robots=new Map(),effects=[],flights=new Map();
+  const robots=new Map(),effects=[],flights=new Map(),orbs=new Map();
   function flight(e,local){
     const g=gear[e.gear],obj=new T.Group(),spin=group(obj),light=lit(g.color);
     const from=new T.Vector3(...e.from),dir=new T.Vector3(...e.dir);
@@ -245,6 +260,33 @@ export function visuals(view){
     scene.add(obj);
     if(local)kick=1;
     flights.set(e.id,{obj,spin,from,dir,speed:g.speed,max:e.distance,age:0,gear:e.gear});
+  }
+  function throwOrb(e){
+    const obj=group(scene),from=new T.Vector3(...e.from),velocity=new T.Vector3(...e.velocity);
+    obj.position.copy(from);
+    mesh(obj,new T.IcosahedronGeometry(.23),lit('#70ffc4'));
+    ring(obj,lit('#b8ffe1'),.37,.048).rotation.x=1.12;
+    const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:'#53ffd0',blending:T.AdditiveBlending,
+      depthWrite:false,opacity:.75}));
+    halo.scale.setScalar(1.5);obj.add(halo);
+    orbs.set(e.id,{obj,from,velocity,age:0});
+  }
+  function area(e){
+    if(e.type==='burst'){
+      const orb=orbs.get(e.id);
+      if(orb)dispose(orb.obj);
+      orbs.delete(e.id);
+    }
+    const color={zone:'#bb84ff',burst:'#70ffc4',repair:'#6bffc5'}[e.type];
+    const obj=group(scene);obj.position.set(...e.to);
+    const mat=new T.MeshBasicMaterial({color,transparent:true,opacity:.32,depthWrite:false,
+      blending:T.AdditiveBlending});
+    const size=e.radius||1.1;
+    const band=ring(obj,mat,size,.035);band.rotation.x=Math.PI/2;
+    ring(obj,mat,size,.019).rotation.y=Math.PI/3;
+    const core=mesh(obj,new T.IcosahedronGeometry(.24,1),new T.MeshBasicMaterial({color}));
+    if(effects.length>=24)dispose(effects.shift().g);
+    effects.push({g:obj,mat,core,age:0,zone:e.type==='zone'});
   }
   function endFlight(e){
     const old=flights.get(e.id);
@@ -291,6 +333,7 @@ export function visuals(view){
   function clear(){
     for(const r of robots.values())dispose(r.g);
     robots.clear();for(const f of flights.values())dispose(f.obj);flights.clear();
+    for(const f of orbs.values())dispose(f.obj);orbs.clear();
     for(const e of effects)dispose(e.g);effects.length=0;kick=0;
   }
   function draw(t,dt,selected,me,others,progress,moving,running){
@@ -301,7 +344,7 @@ export function visuals(view){
     sun.position.set(15,5+day*25,10);
     if(me){
       bob+=dt*(moving?(running?14:9):2);
-      camera.position.set(me.x,1.55+(moving?Math.sin(bob)*.024:0),me.z);
+      camera.position.set(me.x,me.y+W.eye+(moving?Math.sin(bob)*.024:0),me.z);
       camera.rotation.set(me.pitch,me.yaw,0,'YXZ');
       for(const p of others){
         if(!robots.has(p.id))robots.set(p.id,robot(scene,p));
@@ -310,7 +353,7 @@ export function visuals(view){
         r.orb.material.color.set(gear[p.gear].color);r.orb.rotation.y=t*3;
         const a=r.life!==p.life?1:1-Math.exp(-dt*18),d=Math.hypot(g.position.x-p.x,g.position.z-p.z);
         r.life=p.life;r.armor.color.set(p.color);r.armor.emissive.set(p.color);
-        r.shield.material.color.set(p.color);r.glow.color.set(p.color);g.position.x+=(p.x-g.position.x)*a;g.position.z+=(p.z-g.position.z)*a;
+        r.shield.material.color.set(p.color);r.glow.color.set(p.color);g.position.y+=(p.y-g.position.y)*a;g.position.x+=(p.x-g.position.x)*a;g.position.z+=(p.z-g.position.z)*a;
         g.rotation.y+=Math.atan2(Math.sin(p.yaw-g.rotation.y),Math.cos(p.yaw-g.rotation.y))*a;
         r.health.visible=p.hp>0 && p.hp<100;
         if(r.health.visible){
@@ -325,7 +368,7 @@ export function visuals(view){
     }else{
       camera.position.set(0,17,28);camera.rotation.set(.04,-.09+Math.sin(t*.08)*.1,0,'YXZ');
     }
-    const goal=me?(running?80:73):53;
+    const goal=me?(me.zoom?45:running?80:73):53;
     fov+= (goal-fov)*(1-Math.exp(-dt*10));camera.fov=fov;camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
     for(const [id,f] of flights){
@@ -337,14 +380,28 @@ export function visuals(view){
       f.obj.position.copy(f.from).addScaledVector(f.dir,distance);
       f.spin.rotation.z+=dt*[7,5,19,11,34,15][f.gear];
     }
+    for(const [id,orb] of orbs){
+      orb.age+=dt;
+      if(orb.age>1.18){dispose(orb.obj);orbs.delete(id);continue;}
+      orb.obj.position.copy(orb.from).addScaledVector(orb.velocity,orb.age);
+      orb.obj.position.y-=.5*W.gravity*orb.age**2;orb.obj.rotation.z+=dt*8;
+    }
     for(let j=effects.length-1;j>=0;j--){
-      const e=effects[j],u=(e.age+=dt)/.38;
+      const e=effects[j];
+      const u=(e.age+=dt)/(e.core ? .58:.38);
       if(u>=1){dispose(e.g);effects.splice(j,1);continue;}
-      e.mat.opacity=Math.max(0,1-u*2.2);e.burst.scale.setScalar((.15+2*(e.reverse?1-u:u))*e.size);
-      e.burst.children[1].material.opacity=1-u;
+      if(e.core){
+        e.mat.opacity=(1-u)*.65;
+        e.g.scale.setScalar(e.zone?1-.77*u:.1+.9*Math.min(1,u*2));
+        e.g.rotation.y+=dt*4;
+      }else{
+        e.mat.opacity=Math.max(0,1-u*2.2);
+        e.burst.scale.setScalar((.15+2*(e.reverse?1-u:u))*e.size);
+        e.burst.children[1].material.opacity=1-u;
+      }
     }
     kick*=Math.exp(-dt*10);
-    models.forEach((m,i)=>m.root.visible=i===selected && (me?!me.back:innerWidth>670));
+    models.forEach((m,i)=>m.root.visible=i===selected && (me?!me.back&&!me.zoom:innerWidth>670));
     const m=models[selected],aspect=lens.aspect;
     m.root.position.set(me? .86*aspect:.56*aspect,me?-.66+Math.sin(bob)*.032:.425+Math.sin(t*1.55)*.052,-3);
     m.root.scale.setScalar(me ? .258+kick*.045:Math.min(.423,aspect*.275,innerHeight/1550));
@@ -352,5 +409,5 @@ export function visuals(view){
     m.animate(t,kick);
     renderer.clear();renderer.render(scene,camera);renderer.clearDepth();renderer.render(front,lens);
   }
-  return {draw,effect,flight,endFlight,clear,canvas:renderer.domElement};
+  return {draw,effect,flight,endFlight,throwOrb,area,setMap,clear,canvas:renderer.domElement};
 }

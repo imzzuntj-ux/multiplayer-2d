@@ -3,6 +3,7 @@ const http = require('node:http');
 const { randomBytes } = require('node:crypto');
 const { Server } = require('socket.io');
 const path = require('node:path');
+const World = require('./public/world.js');
 const Match = require('./public/match.js');
 const app = express();
 const server = http.createServer(app);
@@ -24,7 +25,11 @@ function leave(socket){
   delete socket.data.room;
 }
 io.on('connection',socket=>{
-  let lastJoin=0,lastInput=0,lastTag=0;
+  let lastJoin=0,lastInput=0,lastTag=0,lastAction=0,lastBuy=0;
+  function session(){
+    const key=socket.data.room,room=rooms.get(key);
+    return {key,room,p:room?.players.get(socket.id)};
+  }
   socket.on('enter',(data,ack)=>{
     if(typeof ack!=='function')return;
     const now=Date.now();
@@ -62,6 +67,29 @@ io.on('connection',socket=>{
     const event=Match.launch(room,p,now);
     if(event)io.to(key).emit('effect',event);
   });
+  socket.on('buy',(data,ack)=>{
+    if(typeof ack!=='function')return;
+    const now=Date.now();
+    if(now-lastBuy<125)return ack({ok:false,error:'잠시 후 다시 구매해 줘.'});
+    lastBuy=now;
+    const {room,p}=session();
+    const result=Match.buy(room,p,data?.item,data?.round);
+    ack(result.ok?{...result,state:Match.snapshot(room,now)}:result);
+  });
+  socket.on('action',data=>{
+    const now=Date.now();
+    if(!data||now-lastAction<70)return;
+    const {room,p,key}=session();
+    if(!p||p.back||p.life!==data.life||room.round!==data.round||room.phase==='result')return;
+    lastAction=now;
+    Match.control(p,data,now);
+    if(data.action==='jump'){
+      World.jump(p,room.map);
+      return;
+    }
+    const effect=Match.use(room,p,data.action,now);
+    if(effect)io.to(key).emit('effect',effect);
+  });
   socket.on('leave',()=>leave(socket));
   socket.on('disconnect',()=>leave(socket));
 });
@@ -77,6 +105,6 @@ const ticker=setInterval(()=>{
 },50);
 server.on('close',()=>clearInterval(ticker));
 if(require.main===module){
-  server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('AFTERLIGHT v0.3.0 ready'));
+  server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('AFTERLIGHT '+require('./package.json').version+' ready'));
 }
 module.exports={server,io};

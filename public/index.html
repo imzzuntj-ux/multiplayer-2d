@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.4.0</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=040">
+<title>AFTERLIGHT · 0.5.0</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=050">
 </head>
 <body>
 <div id="view"></div>
@@ -25,33 +25,49 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.4.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.5.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <section id="play" hidden>
   <div id="top"><div><b id="room"></b><button id="copy">코드 복사</button><small id="count"></small></div>
     <div id="clock"><b id="timer">10:00</b><small id="phase"></small></div>
-    <div><small id="perf"></small><button id="audio">소리 켬</button><button id="leave">나가기</button></div>
+    <div><small id="perf"></small><button id="shop-open">상점 B</button><button id="audio">소리 켬</button><button id="leave">나가기</button></div>
   </div>
   <div id="board"></div><div id="feed"></div>
-  <div id="map-panel"><canvas id="minimap" width="300" height="300" aria-label="미니맵"></canvas><small id="map-key">미니맵 · ▲ 나</small></div>
-  <div id="reticle"></div><div id="notice" role="status"></div>
+  <div id="map-panel"><canvas id="minimap" width="300" height="300" aria-label="미니맵"></canvas><strong id="map-name"></strong><small id="map-key">미니맵 · ▲ 나</small></div>
+  <div id="scope-view" hidden></div><div id="reticle"></div><div id="notice" role="status"></div>
   <div id="bottom"><div><small>MY SCORE</small><b id="score">0</b></div>
     <div id="hp"><small id="hp-label">HP</small><b id="health">100</b><div id="hp-meter"><div></div></div></div>
-    <div id="slots"></div><div><b id="current"></b><div id="meter"><div></div></div></div>
+    <div id="wallet"><small>코인</small><b id="coins">900</b><small id="utilities"></small></div><div id="slots"></div><div><b id="current"></b><div id="meter"><div></div></div></div>
   </div>
   <div id="overlay"><div class="panel">
     <div class="kicker">HELIOS &nbsp; / &nbsp; SECTOR 01</div>
     <h2 id="instruction">아레나 입장</h2>
-    <p>WASD 이동　 Shift 달리기　 마우스 시점<br>왼쪽 클릭 태그　 1–6 또는 휠 장비 전환　 Esc 메뉴</p>
+    <p>WASD 이동　 Shift 달리기　 Space 점프<br>좌클릭 발사　 1–6 장비 전환　 B 상점<br>Q 조준경　 G 플럭스 구체　 H 수리 셀　 Esc 메뉴</p>
     <button class="primary" id="lock">클릭하여 시작　↗</button>
     <button id="drag">마우스 잠금 없이 시작</button>
     <p id="hint">잠금 없이 플레이할 때는 우클릭 드래그로 시점을 돌려.</p>
   </div></div>
+  <div id="shop" hidden>
+    <section class="shop-panel" role="dialog" aria-labelledby="shop-title">
+      <div class="shop-header">
+        <div><h2 id="shop-title">장비 상점</h2><p id="shop-map"></p></div>
+        <div class="shop-balance"><small>보유 코인</small><strong id="shop-balance">900</strong></div>
+      </div>
+      <div class="shop-body">
+        <h3>에너지 장비</h3><div id="shop-gear" class="shop-grid"></div>
+        <h3>보조 장비</h3><div id="shop-items" class="shop-grid"></div>
+      </div>
+      <div class="shop-footer">
+        <p id="shop-feedback" role="status"></p>
+        <button class="primary" id="shop-close">상점 닫기 <kbd>B</kbd></button>
+      </div>
+    </section>
+  </div>
   <div id="results" hidden><div class="panel"><div class="kicker">FINAL SCORE</div>
     <h2>경기 종료</h2><p id="winner"></p><div id="ranking"></div><p id="next"></p><button id="exit">로비로 돌아가기</button></div></div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=040"></script><script src="/match.js?v=040"></script>
-<script type="module" src="/game.mjs?v=040"></script>
+<script src="/world.js?v=050"></script><script src="/match.js?v=050"></script>
+<script type="module" src="/game.mjs?v=050"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>
