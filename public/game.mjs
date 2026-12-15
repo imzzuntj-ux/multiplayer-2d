@@ -1,7 +1,7 @@
 import * as THREE from '/vendor/three.module.js';
 const W=globalThis.World, socket=io(), $=id=>document.getElementById(id);
 const keys=new Set(), robots=new Map();
-let room='',myId='',pending=false,me=null,target=null,yaw=0,pitch=0,renderer,scene,camera;
+let solo=false,room='',myId='',pending=false,me=null,target=null,yaw=0,pitch=0,renderer,scene,camera;
 const view=$('view');
 function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0x8eb4c9);scene.fog=new THREE.Fog(0x8eb4c9,35,100);
@@ -47,12 +47,17 @@ function apply(players){
  for(const [id,r] of robots)if(!seen.has(id)){removeRobot(r);robots.delete(id);}
  $('count').textContent=players.length+'/8명';
 }
-function ready(){$('create').disabled=$('join').disabled=!renderer||!socket.connected||pending;}
+function ready(){$('create').disabled=$('join').disabled=!renderer||!socket.connected||pending;$('solo').disabled=!renderer||pending;}
 function lobby(message=''){
  if(document.pointerLockElement)document.exitPointerLock();
- room='';myId='';me=null;target=null;keys.clear();pending=false;
+ solo=false;room='';myId='';me=null;target=null;keys.clear();pending=false;$('copy').hidden=false;$('status').textContent=socket.connected?'온라인':'연결 중';
  for(const r of robots.values())removeRobot(r);robots.clear();
  $('play').hidden=true;$('lobby').hidden=false;$('message').textContent=message;ready();
+}
+function startSolo(){
+ if(!renderer||pending||room)return;
+ solo=true;room='LOCAL';myId='local';me={x:0,z:26};target=null;yaw=0;pitch=0;keys.clear();
+ $('status').textContent='개인 테스트';$('room').textContent='LOCAL TEST';$('copy').hidden=true;$('count').textContent='1명';$('lobby').hidden=true;$('play').hidden=false;$('overlay').hidden=false;resize();
 }
 function enter(create){
  if(pending||!socket.connected||room||!renderer)return;
@@ -67,12 +72,12 @@ function enter(create){
   apply(result.players);resize();
  });
 }
-socket.on('connect',()=>{$('status').textContent='온라인';ready();});
-socket.on('disconnect',()=>{$('status').textContent='연결 끊김';lobby('다시 연결한 후 방에 참가하세요.');});
-socket.on('connect_error',()=>{$('status').textContent='재연결 중';ready();});
-socket.on('state',players=>{if(room&&scene)apply(players);});
-$('create').onclick=()=>enter(true);$('join').onclick=()=>enter(false);
-$('leave').onclick=()=>{socket.emit('leave');lobby();};
+socket.on('connect',()=>{if(!solo)$('status').textContent='온라인';ready();});
+socket.on('disconnect',()=>{if(!solo){lobby('다시 연결한 후 방에 참가하세요.');$('status').textContent='연결 끊김';}else ready();});
+socket.on('connect_error',()=>{if(!solo)$('status').textContent='재연결 중';ready();});
+socket.on('state',players=>{if(room&&scene&&!solo)apply(players);});
+$('solo').onclick=startSolo;$('create').onclick=()=>enter(true);$('join').onclick=()=>enter(false);
+$('leave').onclick=()=>{if(!solo&&socket.connected)socket.emit('leave');lobby();};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(room);$('copy').textContent='복사 완료';setTimeout(()=>$('copy').textContent='코드 복사',1200);}catch{$('copy').textContent='직접 복사하세요';}};
 $('overlay').onclick=()=>{if(room&&renderer){try{const result=renderer.domElement.requestPointerLock();result?.catch(()=>{$('overlay').querySelector('strong').textContent='마우스 잠금 실패 — 다시 클릭';});}catch{$('overlay').querySelector('strong').textContent='마우스 잠금 실패';}}};
 const locked=()=>!!renderer&&document.pointerLockElement===renderer.domElement;
@@ -89,10 +94,10 @@ function input(){
  const n=Math.max(1,Math.hypot(f,r));
  return {dx:(r*Math.cos(yaw)-f*Math.sin(yaw))/n,dz:(-f*Math.cos(yaw)-r*Math.sin(yaw))/n,yaw,run:locked()&&has('ShiftLeft','ShiftRight')};
 }
-setInterval(()=>{if(room&&socket.connected)socket.volatile.emit('input',input());},50);
-let previous=performance.now();
+setInterval(()=>{if(room&&!solo&&socket.connected)socket.volatile.emit('input',input());},50);
+let previous=performance.now(), fps=60, lastHud=0;
 function frame(now){
- const dt=Math.min(.05,(now-previous)/1000);previous=now;
+ const elapsed=(now-previous)/1000;const dt=Math.min(.05,elapsed);previous=now;if(elapsed>0)fps=fps*.9+(.1/elapsed);
  if(room&&me&&renderer){
   const i=input();W.move(me,i.dx,i.dz,dt,i.run);
   if(target){
@@ -105,10 +110,11 @@ function frame(now){
    const a=1-Math.exp(-dt*12),d=Math.hypot(g.position.x-p.x,g.position.z-p.z);
    g.position.x+=(p.x-g.position.x)*a;g.position.z+=(p.z-g.position.z)*a;
    const delta=Math.atan2(Math.sin(p.yaw-g.rotation.y),Math.cos(p.yaw-g.rotation.y));g.rotation.y+=delta*a;
-   const swing=d>.03?Math.sin(now*(p.run?.014:.009))*.32:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;
+   const swing=d>.03?Math.sin(now*(p.run ? .014 : .009))*.32:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;
   }
+  if(now-lastHud>250){$('ping').textContent=Math.round(fps)+' FPS'+(solo?' · LOCAL':' · ONLINE');lastHud=now;}
   renderer.render(scene,camera);
  }
  requestAnimationFrame(frame);
 }
-try{init();ready();requestAnimationFrame(frame);}catch(e){$('message').textContent='3D 초기화 실패: '+e.message;$('status').textContent='WebGL 오류';}
+try{init();ready();requestAnimationFrame(frame);if(new URLSearchParams(location.search).get('test')==='1')startSolo();}catch(e){$('message').textContent='3D 초기화 실패: '+e.message;$('status').textContent='WebGL 오류';}
