@@ -13,7 +13,7 @@ export function championUI(){
     card.style.setProperty('--champion',champion.color);
     const name=document.createElement('strong');
     const role=document.createElement('span');
-    name.textContent=champion.name;role.textContent=champion.role;
+    name.textContent=champion.name;role.textContent=champion.trait;
     card.append(name,role);
     card.onclick=()=>{
       picked=champion.id;
@@ -27,7 +27,7 @@ export function championUI(){
     dialog.style.setProperty('--champion',c.color);
     $('champion-edit').style.setProperty('--champion',c.color);
     $('champion-name').textContent=c.name;
-    $('champion-role').textContent=c.role;
+    $('champion-role').textContent=c.trait;
     $('champion-title').textContent=c.name;
     cards.forEach((card,i)=>card.setAttribute('aria-pressed',champions[i].id===picked));
     $('champion-detail').replaceChildren(...c.skills.map((skill,i)=>{
@@ -45,11 +45,11 @@ export function championUI(){
   paint();
 
   const slots=keys.map((key,i)=>{
-    const el=document.createElement('div'),kbd=document.createElement('kbd'),name=document.createElement('b');
-    const time=document.createElement('small'),meter=document.createElement('i');
+    const el=document.createElement('div'),kbd=document.createElement('kbd');
+    const time=document.createElement('small');
     el.className='ability-slot'+(i===3?' ultimate':'');
-    kbd.textContent=key;el.append(kbd,name,time,meter);$('skill-slots').append(el);
-    return {el,name,time,meter};
+    kbd.textContent=key;el.append(kbd,time);$('skill-slots').append(el);
+    return {el,time};
   });
   let lastChampion='';
   function hud(p,elapsed,ready){
@@ -57,15 +57,11 @@ export function championUI(){
     if(lastChampion!==c.id){
       lastChampion=c.id;
       $('skill-slots').style.setProperty('--champion',c.color);
-      for(const [i,slot] of slots.entries())slot.name.textContent=c.skills[i].name;
-      $('skill-champion').textContent=c.name;
-      $('skill-champion').style.color=c.color;
     }
     for(const [i,slot] of slots.entries()){
       const left=Math.max(0,p.skillCool[i]-elapsed);
       slot.el.classList.toggle('charging',!!left||!ready);
-      slot.time.textContent=left?Math.ceil(left/1000)+'초':ready?'준비':'대기';
-      slot.meter.style.transform='scaleX('+Math.max(0,1-left/c.skills[i].cooldown)+')';
+      slot.time.textContent=left?Math.ceil(left/1000)+'초':'';
     }
   }
   return {selected:()=>picked,hud};

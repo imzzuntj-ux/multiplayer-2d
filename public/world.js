@@ -11,22 +11,42 @@
       box(x+i*dx,z+i*dz,dx?Math.abs(dx):width,dz?Math.abs(dz):width,
         (i+1)*rise,0,'stair'));
   }
-  const helios={id:'helios',name:'헬리오스 전망대',subtitle:'2층 교차 통로',theme:0,blocks:[
+  // Pair routes across the centre, keeping the four outer practice lanes open.
+  const pair=fn=>[-1,1].flatMap(fn);
+  const pad=(x,z,y=0)=>({x,z,y,r:1.42});
+  const helios={id:'helios',name:'헬리오스 전망대',subtitle:'우회 회랑 · 옥상 점프 패드',theme:0,pads:pair(s=>[pad(s*14,s*7)]),blocks:[
     deck(0,0,7,32,4),deck(0,0,32,6,4),
     ...stairs(0,24.55,0,-.9,10),...stairs(24.55,0,-.9,0,10),
     ...stairs(0,-24.55,0,.9,10),...stairs(-24.55,0,.9,0,10),
     cover(0,13,5,.8,1.03,4),cover(0,-13,5,.8,1.03,4),
     cover(12,0,1,4.7,1.03,4),cover(-12,0,1,4.7,1.03,4),
+    ...pair(s=>[
+      deck(s*7.75,s*9,8.5,3,4),deck(s*10.5,s*5.25,3,4.5,4),
+      cover(s*7,s*10.2,3,.52,.95,4),cover(s*11.7,s*6,.5,2.6,1.2,4),
+      box(s*5.4,-s*5,1.2,4,3.64),box(s*7.2,-s*6.5,2.4,1,3.64),
+      box(s*5.3,s*18,1.1,7,3),cover(s*8,s*21,4.3,1.1),
+      box(s*16,-s*4.7,6,1.1,2.7),cover(s*22,-s*13,1.3,5,1.25),
+      cover(s*16,s*14,4,1,1,3.4)
+    ]),
     box(0,0,2.6,2.6,3.64,0,'column'),
     ...[-1,1].flatMap(x=>[-1,1].flatMap(z=>[
       box(x*15,z*13,7,5,3.4),cover(x*8,z*10,2.6,4),
       cover(x*20,z*19,4,2.15),cover(x*22,z*6,2.1,4.4,1.62)
     ]))
   ]};
-  const cargo={id:'cargo',name:'화물 격납고',subtitle:'적재 통로와 상부 연결교',theme:1,blocks:[
+  const cargo={id:'cargo',name:'화물 격납고',subtitle:'컨테이너 지붕 · 끊어진 연결교',theme:1,pads:pair(s=>[pad(s*11.3,s*22.5),pad(-s*16.8,s*11.5)]),blocks:[
     box(0,0,14,1.25,3.7),box(0,-15,1.3,9,4.4),box(0,15,1.3,9,4.4),
     deck(0,-7,31,4.2,3.6),deck(0,7,31,4.2,3.6),
     deck(-14,-3,3,8,3.6),deck(14,3,3,8,3.6),
+    ...pair(s=>[
+      deck(s*14,s*12.55,3,6.9,3.6),deck(s*14,-s*3.9,3,2,3.6),
+      deck(s*6,-s*3.2,2.6,3.42,3.6),deck(s*6,s*3.2,2.6,3.42,3.6),
+      cover(s*13.2,s*11,.7,2.6,1.1,3.6),
+      box(s*4.4,s*21,1.2,6,3.6),box(s*7.1,s*23.4,4.1,1.2,2.1),
+      box(s*10.25,s*2.8,4,1.6,2.45,0,'cover'),cover(s*18,-s*2,3.8,2.7),
+      box(s*22,s*1.4,2.1,7.2,3.3,0,'cover'),cover(s*18,s*4,3.2,1.5),
+      box(s*22,-s*19,2.6,6.2,3.6,0,'cover'),cover(s*12,-s*12.5,4.5,2.5)
+    ]),
     ...stairs(-22.725,-7,.85,0,9),...stairs(22.725,7,-.85,0,9),
     cover(-10,-7,1,3.5,1,3.6),cover(10,7,1,3.5,1,3.6),
     ...[-1,1].flatMap(x=>[-1,1].flatMap(z=>[
@@ -35,10 +55,20 @@
       cover(x*21,z*12,3.8,2.6),cover(x*7,z*10.8,2.2,2.6)
     ]))
   ]};
-  const reactor={id:'reactor',name:'오로라 반응로',subtitle:'엇갈린 벽과 순환 데크',theme:2,blocks:[
+  const reactor={id:'reactor',name:'오로라 반응로',subtitle:'3층 코어 링 · 수직 점프 패드',theme:2,pads:pair(s=>[pad(0,s*11,3.2),pad(s*16,-s*6)]),blocks:[
     box(0,0,6,6,8,0,'column'),
     deck(-11,0,5,26,3.2),deck(11,0,5,26,3.2),
     deck(0,-11,17,4,3.2),deck(0,11,17,4,3.2),
+    ...pair(s=>[
+      deck(s*5.6,0,2.8,14,6.4),deck(0,s*5.6,8.4,2.8,6.4),
+      cover(s*6.72,s*2,.48,3.6,1,6.4),cover(s*2,-s*6.7,3.6,.5,1,6.4),
+      deck(s*8.6,s*5.6,3.2,2.8,6.4),
+      box(s*15,s*4.5,3,.95,3.4),box(s*21,-s*1,6,1.2,2.9),
+      box(s*2.8,s*22,7,1.1,3.5),box(s*7,s*23.1,1.4,3.3,2.5),
+      cover(s*14,-s*17,4.5,1.4),cover(s*7.7,-s*21,1.5,4),
+      box(s*5.8,-s*10.6,1.6,3.6,2.84,0,'column'),
+      cover(s*22,s*17,2.8,2.4,1.2)
+    ]),
     ...stairs(-11,-19.375,0,.85,8),...stairs(11,19.375,0,-.85,8),
     cover(-11,0,4.4,1.1,1,3.2),cover(11,0,4.4,1.1,1,3.2),
     ...[-1,1].flatMap(x=>[-1,1].flatMap(z=>[
@@ -73,7 +103,7 @@
   function jump(p,map=helios){
     if(!p.grounded)return false;
     if(map.blocks.some(b=>overlaps(b,p.x,p.z)&&b.y>=p.y+height-.002&&b.y<p.y+height+.06))return false;
-    p.vy=jumpSpeed;p.grounded=false;return true;
+    p.vy=map.pads?.some(b=>Math.abs(p.y-b.y)<.05&&Math.hypot(p.x-b.x,p.z-b.z)<=b.r)?13.6:jumpSpeed;p.grounded=false;return true;
   }
   function motion(p,dx,dz,dt,sprint,map=helios,speedScale=1){
     move(p,dx,dz,dt*speedScale,sprint,map);

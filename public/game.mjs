@@ -1,7 +1,7 @@
-import {visuals} from './visuals.mjs?v=060';
-import {championUI} from './champions-ui.mjs?v=060';
-import {createShop} from './shop.mjs?v=061';
-import {createGameAudio} from './audio.mjs?v=053';
+import {visuals} from './visuals.mjs?v=070';
+import {championUI} from './champions-ui.mjs?v=070';
+import {createShop} from './shop.mjs?v=070';
+import {createGameAudio} from './audio.mjs?v=070';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
 const keys=new Set();
@@ -69,6 +69,40 @@ function select(i){
 }
 select(0);
 function audio(){sfx.unlock();}
+const music=$('music-volume');
+try{
+  const saved=localStorage.getItem('afterlight.music');
+  if(saved!==null&&Number.isFinite(+saved))music.value=saved;
+}catch{}
+function updateMusic(){
+  $('music-value').textContent=music.value+'%';
+  sfx.volume(music.valueAsNumber/100);
+}
+updateMusic();
+music.oninput=()=>{
+  updateMusic();
+  try{localStorage.setItem('afterlight.music',music.value);}catch{}
+};
+document.addEventListener('click',audio,{once:true});
+document.addEventListener('keydown',audio,{once:true});
+function soundtrack(){
+  const phase=!room?'lobby':state?.phase==='result'?'result':
+    state?.phase!=='play'||state.prep?'lobby':state.left<=60000?'final':'play';
+  sfx.musicPhase(document.hidden?'off':phase);
+}
+function reveal(result){
+  const p=result?.mvp;
+  $('award').hidden=!p;
+  $('results').classList.toggle('no-award',!p);
+  if(p){
+    const hero=globalThis.Champions.get(p.champion);
+    $('award').style.setProperty('--champion',hero.color);
+    $('mvp-name').textContent=p.name;
+    $('mvp-hero').textContent=hero.name;
+    $('mvp-stats').textContent=p.score+' 격파　·　'+p.damage+' 피해　·　'+p.deaths+'회 쓰러짐';
+  }
+  sfx.finale(!!p);
+}
 $('audio').onclick=()=>{
   sound=!sound;
   sfx.setEnabled(sound);
@@ -90,7 +124,7 @@ function lobby(message=''){
   $('shop').hidden=true;shopReturnMode='';buying=false;gfx?.setMap(W.maps[0]);
   room='';id='';solo=pending=false;sim=state=target=me=null;flash=hurt=toastUntil=0;pause();gfx?.clear();
   $('play').hidden=true;$('lobby').hidden=false;$('results').hidden=true;
-  $('message').textContent=message;ready();
+  $('message').textContent=message;ready();soundtrack();
 }
 function apply(s){
   const p=s.players.find(q=>q.id===id);if(!p)return;
@@ -109,11 +143,11 @@ function apply(s){
     (p.grounded && !me.grounded && performance.now()-lastJump>980 && p.y>=me.y-.1))){
     Object.assign(me,{y:p.y,vy:p.vy,grounded:p.grounded});
   }
-  target=p;me.back=p.back;state=s;
+  target=p;me.back=p.back;state=s;soundtrack();
   if(!(p.owned&(1<<selected)))select(0);
   if(changed){
     feed=[];lastBoard='';flash=hurt=0;gfx.clear();$('results').hidden=s.phase!=='result';
-    if(s.phase==='result'){$('shop').hidden=true;shopReturnMode='';pause();}
+    if(s.phase==='result'){reveal(s.result);$('shop').hidden=true;shopReturnMode='';pause();}
     else if(newRound && !solo)openShop();
   }
 }
@@ -121,7 +155,7 @@ function start(key,myId,s){
   room=key;id=myId;
   $('room').textContent=key;$('copy').hidden=solo;$('copy').textContent='코드 복사';
   $('play').hidden=false;$('lobby').hidden=true;$('instruction').textContent='아레나 입장';
-  $('code').value=solo?$('code').value:key;apply(s);select(0);openShop();
+  $('code').value=solo?$('code').value:key;apply(s);select(0);if(s.phase!=='result')openShop();
 }
 function practice(){
   if(!gfx||pending||room)return;
@@ -242,7 +276,7 @@ window.addEventListener('keyup',e=>{
   if(e.code==='KeyF'&&aimMode==='hold')zoom=false;
 });
 window.addEventListener('blur',()=>{if(room)pause();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&room)pause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&room)pause();soundtrack();});
 function input(){
   const has=(a,b)=>keys.has(a)||keys.has(b);
   const f=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'));
@@ -308,6 +342,7 @@ function action(name){
     if(!target[name]){notify('상점 B에서 '+M.items[name].name+'을 구매해 줘.');return;}
     if(name==='repair'&&target.hp===100){notify('HP가 가득 찼어.');return;}
   }
+  if(name==='jump'&&layout.pads.some(p=>Math.abs(p.y-me.y)<.05&&Math.hypot(p.x-me.x,p.z-me.z)<=p.r))sfx.play('throw');
   const data={...input(),round:state.round,life:target.life,action:name};
   if(solo){
     const p=sim.players.get(id);M.control(p,data,soloTime);
@@ -332,9 +367,8 @@ function effect(e){
   if(e.type==='skillFx'){
     gfx.skill(e);
     const voice={dash:'throw',beam:'pulse',wave:'zone',buff:'gravity',guard:'repair',heal:'repair'}[e.style];
-    sfx.play(e.ultimate?'burst':voice,e.owner===id?null:e.to,me);
+    sfx.play(e.ultimate?e.champion:voice,e.owner===id?null:e.to,me,e.ultimate?1.5:1);
     if(e.owner===id){
-      notify(e.name);
       if(e.style==='dash'&&me){me.x=e.to[0];me.y=e.to[1]-1;me.z=e.to[2];}
     }
     return;
@@ -419,13 +453,14 @@ function localStep(i,now,dt){
   Object.assign(me,{x:target.x,y:target.y,z:target.z,vy:target.vy,grounded:target.grounded});
 }
 function paintBoard(){
-  const players=[...state.players].sort((a,b)=>b.score-a.score);
+  const players=state.result?.rows??[...state.players].sort((a,b)=>b.score-a.score);
   const hash=JSON.stringify([state.teams,players.map(p=>[p.id,p.score,p.team])]);
   if(hash===lastBoard)return;
   lastBoard=hash;
   const rows=players.map((p,i)=>{
     const row=document.createElement('div'),name=document.createElement('span'),score=document.createElement('b');
     row.className='row'+(p.id===id?' mine':'');
+    if(p.id===state.result?.mvp?.id)row.classList.add('awarded');
     name.textContent=(players.findIndex(q=>q.score===p.score)+1)+'. '+p.name;
     name.style.color=p.color;score.textContent=p.score;row.append(name,score);return row;
   });
@@ -442,7 +477,7 @@ function paintBoard(){
   if(state.phase==='result'){
     $('ranking').replaceChildren(...rows.map(r=>r.cloneNode(true)));
     const [blue,orange]=state.teams;
-    $('winner').textContent=state.mode==='team'?(blue===orange?'팀 무승부':blue>orange?'블루 팀 승리':'오렌지 팀 승리'):'';
+    $('winner').textContent=state.mode==='team'?(blue===orange?'팀 무승부':blue>orange?'블루 팀 승리':'오렌지 팀 승리'):'개인전 종료';
   }
   $('count').textContent=solo?'연습 로봇 4대':players.length+'/8';
   $('score').textContent=target.score;
@@ -455,8 +490,12 @@ function paintMap(){
   map.strokeStyle='#324864';map.lineWidth=2;map.strokeRect(8,8,mapSize-16,mapSize-16);
   for(const b of layout.blocks){
     const high=b.y>=2;
-    map.fillStyle=high?(me.y>=2.2?'#547f9d':'#53759b40'):b.kind==='stair'?'#877550':'#46607a';
+    map.fillStyle=b.y>=5.9?(me.y>5?'#bb93ec':'#9965db72'):high?(me.y>=2.2?'#547f9d':'#53759b40'):b.kind==='stair'?'#877550':'#46607a';
     map.fillRect(toMap(b.x-b.w/2),toMap(b.z-b.d/2),b.w*mapScale,b.d*mapScale);
+  }
+  for(const pad of layout.pads){
+    map.beginPath();map.arc(toMap(pad.x),toMap(pad.z),pad.r*mapScale,0,Math.PI*2);
+    map.strokeStyle='#51ffdc';map.lineWidth=3;map.stroke();
   }
   const teams=state.mode==='team';
   for(const p of state.players){
@@ -467,7 +506,7 @@ function paintMap(){
   map.save();map.translate(toMap(me.x),toMap(me.z));map.rotate(-me.yaw);
   map.beginPath();map.moveTo(0,-11);map.lineTo(8,8);map.lineTo(0,4);map.lineTo(-8,8);map.closePath();
   map.fillStyle=target.back?'#73839b':'white';map.fill();map.restore();
-  $('map-key').textContent='▲ 나 · '+(me.y>=2.2?'상층':'하층')+(solo?' · ● 연습 로봇':teams?' · ● 팀원':'');
+  $('map-key').textContent='▲ 나 · '+(me.y>=6?'3층':me.y>=2.2?'2층':'1층')+(solo?' · ● 연습 로봇':teams?' · ● 팀원':'');
 }
 function hud(now){
   const elapsed=solo?0:now-stamp,waiting=state.phase==='wait',result=state.phase==='result';
@@ -487,7 +526,7 @@ function hud(now){
   $('notice').textContent=target.back?'복귀까지 '+Math.max(1,Math.ceil((target.back-elapsed)/1000))+'초':
     waiting?'친구가 참가하면 경기가 시작돼':prep?'장비 준비 · 상점 B':flash>now?hitText:now<toastUntil?toast:
     target.slow>elapsed?'냉각 · 이동 속도 감소':target.burn?'연소 · 지속 피해':
-    target.shield>elapsed?'복귀 보호 중':mode==='drag'?'우클릭 드래그로 시점 회전 · Esc 메뉴':'';
+    target.shield>elapsed?'복귀 보호 중':'';
   $('health').textContent=target.hp;
   $('hp-meter').firstElementChild.style.width=target.hp+'%';
   $('hp').classList.toggle('warning',target.hp<=30);

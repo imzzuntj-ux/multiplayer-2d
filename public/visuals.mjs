@@ -12,7 +12,7 @@ function ring(parent,mat,r,t,...pos){return mesh(parent,new T.TorusGeometry(r,t,
 function dispose(obj){
   obj.removeFromParent();
   const mats=new Set();
-  obj.traverse(o=>{o.geometry?.dispose();if(o.material)mats.add(o.material);});
+  obj.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();if(o.material)mats.add(o.material);});
   for(const m of mats)m.dispose();
 }
 function glowTexture(){
@@ -186,6 +186,19 @@ function arena(scene,layout){
       block(tint,.062,.048,d*.52,x+side*w/2,y+h*.54,z);
     }
   }
+  for(const p of layout.pads){
+    const base=mesh(scene,new T.CylinderGeometry(p.r,p.r,.042,32),solid(navy),p.x,p.y+.024,p.z);
+    const mint=lit('#5fffe0');
+    ring(base,mint,p.r-.08,.047,0,.032).rotation.x=Math.PI/2;
+    ring(base,mint,p.r-.24,.014,0,.032).rotation.x=Math.PI/2;
+    for(const side of [-1,1])for(const z of [-.35,.25]){
+      box(base,mint,.74,.035,.15,side*.29,.046,z).rotation.y=-side*.55;
+    }
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      block('#5fffe0',.035,.15,.035,p.x+Math.cos(a)*1.3,p.y+.19+(i%3)*.1,p.z+Math.sin(a)*1.3);
+    }
+  }
   for(let s of [-1,1]){
     block(navy,65,2,.7,0,1,s*32.35);block(navy,.7,2,65,s*32.35,1,0);
     block(frost,64,.09,.72,0,2,s*32.35);block(amber,.72,.09,64,s*32.35,2,0);
@@ -294,7 +307,114 @@ export function visuals(view){
     if(effects.length>=24)dispose(effects.shift().g);
     effects.push({...e,age:0});
   }
+  function ultimate(e){
+    const g=group(scene),origin=new T.Vector3(...e.from),end=new T.Vector3(...e.to);
+    g.position.copy(end);
+    const fx=(color,opacity=1)=>new T.MeshBasicMaterial({color,opacity,side:T.DoubleSide,...additive});
+    const tint=fx(e.color),white=fx('#fff9ea'),radius=e.radius;
+    const floor=ring(g,tint,1,.009,0,-.92);floor.rotation.x=-Math.PI/2;
+    const halo=ring(g,white,1,.006,0,-.88);halo.rotation.x=-Math.PI/2;
+    const dust=new Float32Array(180*3);
+    for(let i=0;i<180;i++){
+      const angle=i*2.4,r=.24+Math.random()*.76;
+      dust.set([r*Math.cos(angle),Math.random()*3,r*Math.sin(angle)],3*i);
+    }
+    const motes=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(dust,3)),
+      new T.PointsMaterial({size:.19,map:glow,color:e.color,...additive}));
+    g.add(motes);
+    let update;
+    if(e.champion==='vector'){
+      const tunnel=group(g),delta=origin.sub(end),d=delta.length();
+      if(d>.001)tunnel.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),delta.normalize());
+      const gates=[];
+      for(let i=0;i<6;i++){
+        const gate=group(tunnel);gates.push(gate);
+        for(let j=0;j<3;j++){
+          const arc=mesh(gate,new T.RingGeometry(1.28,1.33,22,1,j*2.094,1.48),j===1?white:tint);
+          arc.rotation.z=i*.29;
+        }
+      }
+      // Past the exit the broken rings keep moving into view of the caster.
+      for(let i=0;i<20;i++){
+        const a=i*2.4,r=1.4+i%3*.23;
+        box(tunnel,i%4?tint:white,.025,.027,d+4,r*Math.cos(a),r*Math.sin(a),d*.5-1.7);
+      }
+      update=(u,k)=>gates.forEach((gate,i)=>{
+        gate.position.z=(d+3)*(i/5)-k*4.2;
+        gate.rotation.z=k*1.6;
+        gate.scale.setScalar(.74+k*.65);
+      });
+    }else if(e.champion==='bastion'){
+      const crown=group(g),shell=fx('#ffad3c');
+      const dome=mesh(crown,new T.IcosahedronGeometry(1,2),fx(e.color));
+      dome.material.wireframe=true;
+      for(let i=0;i<12;i++){
+        const plate=group(crown);plate.rotation.y=i*Math.PI/6;
+        box(plate,shell,.45,.63,.014,0,.12,.97);
+        box(plate,tint,.45,.014,.022,0,.44,.97);
+        box(plate,white,.012,.54,.022,-.22,.08,.97);
+        for(const s of [-1,1])box(plate,tint,.145,.019,.02,s*.058,.16,.99).rotation.z=s*.52;
+      }
+      update=(u,k)=>{
+        crown.scale.set(1+k*6.9,.2+k*4.9,1+k*6.9);crown.rotation.y=u*.32;
+        dome.material.opacity=.22*(1-u);shell.opacity=.13*(1-u);
+      };
+    }else if(e.champion==='glacier'){
+      const ice=new T.MeshStandardMaterial({color:'#8cceff',emissive:'#4065a2',transparent:true,flatShading:true,
+        depthWrite:false,metalness:.35,roughness:.14});
+      const shards=new T.InstancedMesh(new T.OctahedronGeometry(1),ice,48);
+      shards.frustumCulled=false;g.add(shards);
+      const anchor=new T.Object3D();
+      for(let i=0;i<6;i++){
+        const branch=group(g);branch.rotation.y=i*Math.PI/3;
+        box(branch,white,.055,.03,8,0,-.93,4);
+        for(const s of [-1,1])box(branch,tint,.05,.045,3,s,-.93,5.8).rotation.y=s*.72;
+      }
+      update=(u,k)=>{
+        for(let i=0;i<48;i++){
+          const angle=i*2.4,r=2+(i*17%48)/7;
+          const rise=Math.max(0,Math.min(1,u*6-r*.24));
+          anchor.position.set(r*Math.cos(angle),-.97+rise*.6,r*Math.sin(angle));
+          anchor.scale.set(.19+rise*.14,.001+rise*(.6+i%7*.39),.26);
+          anchor.rotation.set(0,-angle,-.2-(i%5)*.09);
+          anchor.updateMatrix();shards.setMatrixAt(i,anchor.matrix);
+        }
+        shards.instanceMatrix.needsUpdate=true;ice.opacity=.77*(1-u**2);
+      };
+    }else{
+      const bolts=group(g);
+      for(let i=0;i<9;i++){
+        const angle=i*Math.PI/4,r=i===8?0:4+i%4,points=[];
+        for(let j=0;j<=12;j++){
+          const u=j/12;
+          points.push(new T.Vector3(r*Math.cos(angle)*u+Math.sin(31*j+i)*.53,
+            11*(1-u)-.8,r*Math.sin(angle)*u+Math.cos(17*j+i)*.47));
+        }
+        const curve=new T.CatmullRomCurve3(points);
+        mesh(bolts,new T.TubeGeometry(curve,24,.052,4),white);
+        mesh(bolts,new T.TubeGeometry(curve,24,.133,5),tint);
+        const glowHit=new T.Sprite(new T.SpriteMaterial({map:glow,color:e.color,...additive}));
+        glowHit.position.copy(points[12]);glowHit.scale.setScalar(3);bolts.add(glowHit);
+      }
+      update=(u,k)=>{
+        bolts.rotation.y=Math.floor(u*6)*.22;
+        bolts.scale.set(k,1,k);
+        tint.opacity*=.34;white.opacity*=.8+.2*Math.cos(u*20);
+        for(const child of bolts.children)if(child.isSprite)child.material.opacity=1-u;
+      };
+    }
+    addEffect({g,duration:e.champion==='vector'?1.03:1.55,animate(u){
+      const k=1-(1-Math.min(1,u*1.65))**3;
+      tint.opacity=.86*(1-u*u);white.opacity=.78*(1-u);
+      floor.scale.setScalar(.4+k*radius);halo.scale.setScalar(.3+radius*k*.88);
+      motes.scale.setScalar(1);
+      motes.scale.x=motes.scale.z=.35+radius*k;
+      motes.position.y=-1+u*2.2;motes.rotation.y=u*1.7;motes.material.opacity=1-u*u;
+      update(u,k);
+    }});
+  }
   function skill(e){
+    if(e.ultimate)return ultimate(e);
     const g=group(scene),a=new T.Vector3(...e.from),b=new T.Vector3(...e.to);
     const mat=new T.MeshBasicMaterial({color:e.color,side:T.DoubleSide,...additive});
     const travel=a.distanceTo(b);
@@ -304,20 +424,20 @@ export function visuals(view){
       const width=e.style==='dash' ? .22:.065;
       mesh(g,new T.TubeGeometry(line,1,width,7,false),mat);
     }
-    const ripple=ring(g,mat,1,e.ultimate ? .014:.012,0,.025,0);
+    const ripple=ring(g,mat,1,.012,0,.025,0);
     ripple.rotation.x=-Math.PI/2;
     const flash=new T.Sprite(new T.SpriteMaterial({map:glow,color:e.color,...additive}));
     g.add(flash);
     const marker=e.style==='guard'?
       mesh(g,new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive})):
       mesh(g,new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive}));
-    addEffect({g,duration:e.ultimate ? .95:.49,animate(u){
+    addEffect({g,duration:.49,animate(u){
       const spread=1-(1-u)**3;
       const maximum=e.style==='beam'?1.05:e.radius;
       ripple.scale.setScalar(.22+spread*maximum);
       ripple.position.y=e.style==='dash'||e.style==='beam'?0:-.77+u*.45;
       mat.opacity=(e.style==='beam' ? .8:.46)*(1-u);
-      flash.scale.setScalar((e.ultimate?3.1:1.75)*(.6+spread));
+      flash.scale.setScalar(1.75*(.6+spread));
       flash.material.opacity=.55*(1-u)**2;
       marker.scale.setScalar(.25+spread*(e.style==='guard'?1.12:Math.min(1.8,maximum*.3)));
       marker.rotation.y=u*3;

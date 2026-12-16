@@ -54,10 +54,23 @@
       if(dist>best){best=dist;p.x=x;p.z=z;}
     }
     Object.assign(p,{dx:0,dz:0,run:false,yaw:Math.atan2(p.x,p.z),pitch:0,
-      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,guard:0,guardUntil:0,boost:1,boostUntil:0,rapidUntil:0,back:0,ready:now,
+      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,guard:0,guardUntil:0,guards:[],boost:1,boostUntil:0,rapidUntil:0,back:0,ready:now,
       shield:Math.max(now,room.start)+1500,life:p.life+1,last:now});
   }
+  function resetStats(p){
+    p.score=p.damage=p.deaths=0;
+  }
+  // Freeze the award and standings together. Joining or leaving during the
+  // intermission must not change the winner on another player's screen.
+  function finish(room){
+    const rows=Array.from(room.players.values(),({id,name,champion,score,color,team,damage,deaths})=>
+      ({id,name,champion,score,color,team,damage,deaths}));
+    rows.sort((a,b)=>b.score-a.score||b.damage-a.damage||a.deaths-b.deaths);
+    const first=rows[0];
+    return {rows,mvp:first?.damage||first?.score?first:null};
+  }
   function begin(room,now) {
+    room.result=null;
     const reset=room.phase==='result';
     room.phase='play';room.start=now+(room.practice?0:preparation);room.end=room.start+duration;
     room.round++;
@@ -71,7 +84,7 @@
         p.color=p.team?'#ff9070':'#4ddaff';squads[p.team].push(p);
       }
     }
-    for(const p of room.players.values()){p.score=0;p.back=-1;p.skillReady=cooldowns(room,room.start);if(reset)resetLoadout(p);}
+    for(const p of room.players.values()){resetStats(p);p.back=-1;p.skillReady=cooldowns(room,room.start);if(reset)resetLoadout(p);}
     for(const p of room.players.values()) spawn(room,p,now);
   }
   function add(room,id,name,now,champion) {
@@ -80,7 +93,7 @@
     const counts=[0,0];
     for(const q of room.players.values())if(q.team!==null)counts[q.team]++;
     const team=room.mode==='team'?Number(counts[0]>counts[1]):null;
-    const p={id,name,color:team===null?color:['#4ddaff','#ff9070'][team],team,gear:0,score:0,life:0,
+    const p={id,name,color:team===null?color:['#4ddaff','#ff9070'][team],team,gear:0,score:0,damage:0,deaths:0,life:0,
       champion:Champions.get(champion).id,skillReady:cooldowns(room,Math.max(now,room.start))};
     resetLoadout(p);room.players.set(id,p);
     spawn(room,p,now);
@@ -99,14 +112,14 @@
   function step(room,now,dt) {
     const effects=[];
     if(room.phase==='play' && now>=room.end){
-      room.phase='result';room.end=now+intermission;room.shots.clear();room.fields.clear();room.orbs.clear();
+      room.result=finish(room);room.phase='result';room.end=now+intermission;room.shots.clear();room.fields.clear();room.orbs.clear();
     }
     if(room.phase==='result'){
       if(now<room.end)return effects;
       if(room.players.size>=2)begin(room,now);
       else {
-        room.phase='wait';room.start=room.end=0;room.teams=[0,0];
-        for(const p of room.players.values()){p.score=0;resetLoadout(p);spawn(room,p,now);}
+        room.result=null;room.phase='wait';room.start=room.end=0;room.teams=[0,0];
+        for(const p of room.players.values()){resetStats(p);resetLoadout(p);spawn(room,p,now);}
       }
     }
     for(const p of room.players.values()){
@@ -175,10 +188,11 @@
     return shot;
   }
   function damage(room,source,target,amount,now,gearIndex,head=false){
-    const dealt=Math.min(target.hp,Math.round(amount*(1-(target.guardUntil>now?target.guard:0))));
-    target.hp-=dealt;
+    const reduction=target.guards.reduce((best,g)=>g.until>now?Math.max(best,g.factor):best,0);
+    const dealt=Math.min(target.hp,Math.round(amount*(1-reduction)));
+    target.hp-=dealt;source.damage+=dealt;
     if(target.hp===0){
-      target.back=now+recovery;target.dx=target.dz=0;target.run=false;target.burn=null;
+      target.deaths++;target.back=now+recovery;target.dx=target.dz=0;target.run=false;target.burn=null;
       source.score++;source.coins+=killCoins;
       if(source.team!==null)room.teams[source.team]++;
     }
@@ -192,7 +206,7 @@
     p.skillReady[index]=now+ability.cooldown;p.shield=0;
     const origin=chest(p);
     const visual={type:'skillFx',style:ability.style,owner:p.id,name:ability.name,color:champion.color,
-      ultimate:index===3,from:origin,to:origin,radius:1.8};
+      champion:champion.id,ultimate:index===3,from:origin,to:origin,radius:1.8};
     const effects=[visual];
     const foes=Array.from(room.players.values()).filter(q=>enemy(room,p,q)&&vulnerable(q,now));
     const hit=(q,amount)=>{
@@ -225,28 +239,46 @@
     }
     ability.apply({
       p,near,aim,hit,
-      dash(distance,reverse=false){
+      chilled(q){return q.slow>now;},
+      dash(distance,reverse=false,damage=0){
         const moving=!reverse&&Math.hypot(p.dx,p.dz)>.03;
         const sign=reverse?-1:1;
         displace(p,moving?p.dx:-Math.sin(p.yaw)*sign,moving?p.dz:-Math.cos(p.yaw)*sign,distance);
         visual.to=chest(p);
+        if(damage){
+          const v=visual.to.map((value,i)=>value-origin[i]);
+          const length2=v.reduce((sum,n)=>sum+n*n,0);
+          if(length2<.01)return;
+          for(const q of foes){
+            const point=chest(q);
+            const t=Math.max(0,Math.min(1,v.reduce((dot,n,i)=>dot+n*(point[i]-origin[i]),0)/length2));
+            const closest=origin.map((n,i)=>n+t*v[i]);
+            if(distance3(point,closest)<=1.45&&clearLine(room.map,closest,point)&&clearLine(room.map,origin,point))hit(q,damage);
+          }
+        }
       },
       push(q,distance){displace(q,q.x-p.x,q.z-p.z,distance);},
       slow(q,time){if(q&&!q.back)q.slow=Math.max(q.slow,now+time);},
       heal(q,amount){q.hp=Math.min(maxHP,q.hp+amount);},
       cleanse(q){q.slow=0;q.burn=null;},
-      speed(factor,time){p.boost=factor;p.boostUntil=now+time;},
+      speed(factor,time){
+        if(p.boostUntil>now&&p.boost>=factor&&p.boostUntil>=now+time)return;
+        p.boost=factor;p.boostUntil=now+time;
+      },
       rapid(time){p.rapidUntil=Math.max(p.rapidUntil,now+time);},
       guard(q,factor,time){
-        if(q.guardUntil>now&&q.guard>factor)return;
-        q.guard=factor;q.guardUntil=Math.max(q.guardUntil,now+time);
+        // Keep shorter, stronger shields from replacing a longer one.
+        q.guards=q.guards.filter(g=>g.until>now);
+        q.guards.push({factor,until:now+time});
+        q.guard=Math.max(...q.guards.map(g=>g.factor));
+        q.guardUntil=Math.max(...q.guards.map(g=>g.until));
       },
-      chain(q,range,amount){
-        const other=foes.filter(t=>t!==q&&!t.back&&radius(q,t)<=range&&clearLine(room.map,chest(q),chest(t)))
+      chain(q,range,amount,exclude=[]){
+        const other=foes.filter(t=>t!==q&&!exclude.includes(t)&&!t.back&&radius(q,t)<=range&&clearLine(room.map,chest(q),chest(t)))
           .sort((a,b)=>radius(q,a)-radius(q,b))[0];
         if(!other)return;
         effects.push({type:'chain',gear:4,from:chest(q),to:chest(other)});
-        hit(other,amount);
+        hit(other,amount);return true;
       }
     });
     return effects;
@@ -380,7 +412,7 @@
     return false;
   }
   function snapshot(room,now){
-    return {phase:room.phase,round:room.round,mode:room.mode,teams:room.teams.slice(),map:room.map.id,prep:room.phase==='play'?Math.max(0,room.start-now):0,
+    return {result:room.result,phase:room.phase,round:room.round,mode:room.mode,teams:room.teams.slice(),map:room.map.id,prep:room.phase==='play'?Math.max(0,room.start-now):0,
       left:Math.max(0,room.end-Math.max(now,room.start)),
       players:[...room.players.values()].map(({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,back,shield,life,ready,slow,burn,coins,owned,scope,flux,repair,champion,skillReady,boost,boostUntil,guardUntil,rapidUntil})=>
         ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,life,coins,owned,scope,flux,repair,champion,skillCool:skillReady.map(at=>Math.max(0,at-now)),
