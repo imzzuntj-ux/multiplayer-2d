@@ -1,6 +1,6 @@
 import {visuals} from './visuals.mjs?v=060';
 import {championUI} from './champions-ui.mjs?v=060';
-import {createShop} from './shop.mjs?v=051';
+import {createShop} from './shop.mjs?v=061';
 import {createGameAudio} from './audio.mjs?v=053';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
@@ -217,7 +217,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Space'){
     e.preventDefault();if(!e.repeat)action('jump');return;
   }
-  if(!e.repeat && e.code==='KeyQ'){
+  if(!e.repeat && e.code==='KeyF'){
     e.preventDefault();
     if(target.back)return;
     if(target.scope)zoom=aimMode==='hold'||!zoom;
@@ -239,7 +239,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{
   keys.delete(e.code);
-  if(e.code==='KeyQ'&&aimMode==='hold')zoom=false;
+  if(e.code==='KeyF'&&aimMode==='hold')zoom=false;
 });
 window.addEventListener('blur',()=>{if(room)pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&room)pause();});
@@ -477,7 +477,7 @@ function hud(now){
   $('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);
   const prep=Math.max(0,Math.ceil((state.prep-elapsed)/1000));
   $('coins').textContent=target.coins;
-  $('utilities').textContent='Q '+(target.scope?(zoom?'조준 중':'조준경'):'—')+' · G '+target.flux+' · H '+target.repair;
+  $('utilities').textContent='F '+(target.scope?(zoom?'조준 중':'조준경'):'—')+' · G '+target.flux+' · H '+target.repair;
   Array.from($('slots').children).forEach((slot,i)=>slot.classList.toggle('locked',!(target.owned&(1<<i))));
   if(!$('shop').hidden)shop.update(target,buying);
   $('scope-view').hidden=!zoom||!mode||!!target.back;

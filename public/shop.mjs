@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const {gear,items}=globalThis.Match;
-const utilityKeys={scope:'Q',flux:'G',repair:'H'};
+const utilityKeys={scope:'F',flux:'G',repair:'H'};
 export function createShop(buy){
   const cards=[];
   for(const [i,g] of gear.entries()){

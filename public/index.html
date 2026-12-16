@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.6.0</title>
+<title>AFTERLIGHT · 0.6.1</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=060">
 </head>
 <body>
@@ -26,20 +26,20 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.6.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.6.1</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
     <h2 id="settings-title">설정</h2>
     <fieldset>
-      <legend>조준경 조작 <kbd>Q</kbd></legend>
+      <legend>조준경 조작 <kbd>F</kbd></legend>
       <label class="aim-option">
         <input type="radio" name="aim-mode" value="toggle" checked>
         <span><b>토글</b><small>한 번 누르면 조준하고, 다시 누르면 해제</small></span>
       </label>
       <label class="aim-option">
         <input type="radio" name="aim-mode" value="hold">
-        <span><b>누르는 동안</b><small>Q를 누르고 있는 동안 조준하고, 떼면 해제</small></span>
+        <span><b>누르는 동안</b><small>F를 누르고 있는 동안 조준하고, 떼면 해제</small></span>
       </label>
     </fieldset>
     <div class="sensitivity-control">
@@ -78,7 +78,7 @@
   <div id="overlay"><div class="panel">
     <div class="kicker">HELIOS &nbsp; / &nbsp; SECTOR 01</div>
     <h2 id="instruction">아레나 입장</h2>
-    <p>WASD 이동　 Shift 달리기　 Space 점프<br>좌클릭 발사　 1–7 장비 전환　 B 상점<br>Q 조준경　 G 플럭스 구체　 H 수리 셀<br>Z X C 스킬　 V 궁극기　 Esc 메뉴</p>
+    <p>WASD 이동　 Shift 달리기　 Space 점프<br>좌클릭 발사　 1–7 장비 전환　 B 상점<br>F 조준경　 G 플럭스 구체　 H 수리 셀<br>Q E C 스킬　 X 궁극기　 Esc 메뉴</p>
     <button class="primary" id="lock">클릭하여 시작　↗</button>
     <button id="drag">마우스 잠금 없이 시작</button>
     <p id="hint">잠금 없이 플레이할 때는 우클릭 드래그로 시점을 돌려.</p>
@@ -103,7 +103,7 @@
     <h2>경기 종료</h2><p id="winner"></p><div id="ranking"></div><p id="next"></p><button id="exit">로비로 돌아가기</button></div></div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=051"></script><script src="/champions.js?v=060"></script><script src="/match.js?v=060"></script>
-<script type="module" src="/game.mjs?v=060"></script>
+<script src="/world.js?v=051"></script><script src="/champions.js?v=061"></script><script src="/match.js?v=061"></script>
+<script type="module" src="/game.mjs?v=061"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>

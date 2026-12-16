@@ -1,5 +1,5 @@
 (function (root) {
-  const keys=['Z','X','C','V'];
+  const keys=['Q','E','C','X'];
   const skill=(name,detail,seconds,style,apply)=>({name,detail,cooldown:seconds*1000,style,apply});
   const champions=[
     {id:'vector',name:'VECTOR',role:'기동',color:'#59ddff',skills:[

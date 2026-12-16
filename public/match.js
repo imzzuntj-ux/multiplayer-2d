@@ -6,7 +6,7 @@
   const duration=600000,recovery=5000,intermission=12000,preparation=15000;
   const startCoins=900,killCoins=250,scopeBonus=1.25;
   const items={
-    scope:{name:'포커스 조준경',cost:330,limit:1,description:'Q로 확대 조준. 조준 중 원거리 장비 사거리 25% 증가'},
+    scope:{name:'포커스 조준경',cost:330,limit:1,description:'F로 확대 조준. 조준 중 원거리 장비 사거리 25% 증가'},
     flux:{name:'플럭스 구체',cost:240,limit:2,description:'G로 곡선 투척. 평지에서 약 25m, 폭발 반경 4.5m, 피해 36'},
     repair:{name:'수리 셀',cost:180,limit:1,description:'H로 내 HP를 최대 35 회복'}
   };
