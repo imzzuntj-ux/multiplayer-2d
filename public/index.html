@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.5.3</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=052">
+<title>AFTERLIGHT · 0.6.0</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=060">
 </head>
 <body>
 <div id="view"></div>
@@ -16,6 +16,7 @@
     <div class="form">
       <input id="name" aria-label="닉네임" maxlength="16" placeholder="닉네임 입력" autocomplete="off">
       <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option></select></label>
+      <button id="champion-edit" type="button"><span>챔피언 <b id="champion-name">VECTOR</b></span><span><small id="champion-role">기동</small>　변경 ↗</span></button>
       <button id="create" class="primary" disabled>새 방 만들기 <span>↗</span></button>
       <div class="join"><input id="code" aria-label="방 코드" maxlength="8" placeholder="방 코드 8자리" autocomplete="off"><button id="join" disabled>방 참가</button></div>
       <button id="solo" disabled>▷ &nbsp; 개인 테스트 시작</button>
@@ -25,7 +26,7 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.5.3</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.6.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
@@ -48,6 +49,19 @@
     <button class="primary">완료</button>
   </form>
 </dialog>
+<dialog id="champion-select" aria-labelledby="champion-heading">
+  <form method="dialog">
+    <h2 id="champion-heading">챔피언 선택</h2>
+    <div class="champion-layout">
+      <div id="champion-cards"></div>
+      <section class="champion-detail">
+        <h3 id="champion-title">VECTOR</h3>
+        <ul id="champion-detail"></ul>
+      </section>
+    </div>
+    <button class="primary">선택 완료</button>
+  </form>
+</dialog>
 <section id="play" hidden>
   <div id="top"><div><b id="room"></b><button id="copy">코드 복사</button><small id="count"></small></div>
     <div id="clock"><b id="timer">10:00</b><small id="phase"></small></div>
@@ -56,6 +70,7 @@
   <div id="board"></div><div id="feed"></div>
   <div id="map-panel"><canvas id="minimap" width="300" height="300" aria-label="미니맵"></canvas><strong id="map-name"></strong><small id="map-key">미니맵 · ▲ 나</small></div>
   <div id="scope-view" hidden></div><div id="reticle"></div><div id="notice" role="status"></div>
+  <div id="ability-hud"><span id="skill-champion"></span><div id="skill-slots" aria-label="챔피언 스킬"></div></div>
   <div id="bottom"><div><small>MY SCORE</small><b id="score">0</b></div>
     <div id="hp"><small id="hp-label">HP</small><b id="health">100</b><div id="hp-meter"><div></div></div></div>
     <div id="wallet"><small>코인</small><b id="coins">900</b><small id="utilities"></small></div><div id="slots"></div><div><b id="current"></b><div id="meter"><div></div></div></div>
@@ -63,7 +78,7 @@
   <div id="overlay"><div class="panel">
     <div class="kicker">HELIOS &nbsp; / &nbsp; SECTOR 01</div>
     <h2 id="instruction">아레나 입장</h2>
-    <p>WASD 이동　 Shift 달리기　 Space 점프<br>좌클릭 발사　 1–7 장비 전환　 B 상점<br>Q 조준경　 G 플럭스 구체　 H 수리 셀　 Esc 메뉴</p>
+    <p>WASD 이동　 Shift 달리기　 Space 점프<br>좌클릭 발사　 1–7 장비 전환　 B 상점<br>Q 조준경　 G 플럭스 구체　 H 수리 셀<br>Z X C 스킬　 V 궁극기　 Esc 메뉴</p>
     <button class="primary" id="lock">클릭하여 시작　↗</button>
     <button id="drag">마우스 잠금 없이 시작</button>
     <p id="hint">잠금 없이 플레이할 때는 우클릭 드래그로 시점을 돌려.</p>
@@ -88,7 +103,7 @@
     <h2>경기 종료</h2><p id="winner"></p><div id="ranking"></div><p id="next"></p><button id="exit">로비로 돌아가기</button></div></div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=051"></script><script src="/match.js?v=051"></script>
-<script type="module" src="/game.mjs?v=053"></script>
+<script src="/world.js?v=051"></script><script src="/champions.js?v=060"></script><script src="/match.js?v=060"></script>
+<script type="module" src="/game.mjs?v=060"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>

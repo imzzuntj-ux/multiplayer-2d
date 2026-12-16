@@ -1,6 +1,7 @@
 // Identical simulation for local practice and server rooms. Times in ms.
 (function (root) {
   const W = typeof module === 'object' ? require('./world.js') : root.World;
+  const Champions=typeof module==='object'?require('./champions.js'):root.Champions;
   const maxHP = 100;
   const duration=600000,recovery=5000,intermission=12000,preparation=15000;
   const startCoins=900,killCoins=250,scopeBonus=1.25;
@@ -10,12 +11,12 @@
     repair:{name:'수리 셀',cost:180,limit:1,description:'H로 내 HP를 최대 35 회복'}
   };
   const gear = [
-    ['PULSE', '#47ceff', 330, 42, .12, 24, 82, '빠른 청색 펄스', '빠른 탄속과 연사'],
-    ['GRAVITON', '#b990ff', 1150, 28, .26, 32, 38, '가속된 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
-    ['INFERNO', '#ff813e', 480, 24, .28, 23, 35, '플라스마 탄', '명중 후 3초간 최대 24 추가 피해'],
-    ['FROST', '#a4fffa', 840, 38, .24, 28, 43, '회전하는 얼음 결정', '2초간 이동 속도 35% 감소'],
-    ['ARC', '#ffeb67', 690, 24, .32, 29, 58, '전기 방전', '6m 안 다른 상대 한 명에게 16 연쇄 피해'],
-    ['VOID', '#fc70c4', 1250, 52, .14, 44, 68, '공허 파동', '상대 로봇 관통, 벽에 차단'],
+    ['PULSE', '#47ceff', 330, 42, .12, 24, 180, '빠른 청색 펄스', '빠른 탄속과 연사'],
+    ['GRAVITON', '#b990ff', 1150, 28, .26, 32, 100, '가속된 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
+    ['INFERNO', '#ff813e', 480, 24, .28, 23, 90, '플라스마 탄', '명중 후 3초간 최대 24 추가 피해'],
+    ['FROST', '#a4fffa', 840, 38, .24, 28, 115, '회전하는 얼음 결정', '2초간 이동 속도 35% 감소'],
+    ['ARC', '#ffeb67', 690, 24, .32, 29, 150, '전기 방전', '6m 안 다른 상대 한 명에게 16 연쇄 피해'],
+    ['VOID', '#fc70c4', 1250, 52, .14, 44, 185, '공허 파동', '상대 로봇 관통, 벽에 차단'],
     ['RIFT', '#ff666e', 560, 2.6, 0, 38, 0, '근접 에너지 건틀릿', '정면의 가까운 상대 한 명에게 충격파']
   ].map(([name,color,delay,range,width,damage,speed,description,special],index)=>
     ({name,color,delay,range,width,damage,speed,description,special,melee:speed===0,cost:[0,640,550,490,580,740,320][index]}));
@@ -41,6 +42,7 @@
     else {p.owned|=1<<index;p.gear=index;}
     return {ok:true};
   }
+  const cooldowns=(room,start)=>[start,start,start,start+(room.practice?0:Champions.ultDelay)];
   function spawn(room,p,now) {
     let best = -1;
     for (const [x,z] of room.map.spawn) {
@@ -52,7 +54,7 @@
       if(dist>best){best=dist;p.x=x;p.z=z;}
     }
     Object.assign(p,{dx:0,dz:0,run:false,yaw:Math.atan2(p.x,p.z),pitch:0,
-      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,back:0,ready:now,
+      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,guard:0,guardUntil:0,boost:1,boostUntil:0,rapidUntil:0,back:0,ready:now,
       shield:Math.max(now,room.start)+1500,life:p.life+1,last:now});
   }
   function begin(room,now) {
@@ -69,16 +71,17 @@
         p.color=p.team?'#ff9070':'#4ddaff';squads[p.team].push(p);
       }
     }
-    for(const p of room.players.values()){p.score=0;p.back=-1;if(reset)resetLoadout(p);}
+    for(const p of room.players.values()){p.score=0;p.back=-1;p.skillReady=cooldowns(room,room.start);if(reset)resetLoadout(p);}
     for(const p of room.players.values()) spawn(room,p,now);
   }
-  function add(room,id,name,now) {
+  function add(room,id,name,now,champion) {
     if(room.players.size>=8 || room.players.has(id))return;
     const color=colors.find(c=>![...room.players.values()].some(q=>q.color===c));
     const counts=[0,0];
     for(const q of room.players.values())if(q.team!==null)counts[q.team]++;
     const team=room.mode==='team'?Number(counts[0]>counts[1]):null;
-    const p={id,name,color:team===null?color:['#4ddaff','#ff9070'][team],team,gear:0,score:0,life:0};
+    const p={id,name,color:team===null?color:['#4ddaff','#ff9070'][team],team,gear:0,score:0,life:0,
+      champion:Champions.get(champion).id,skillReady:cooldowns(room,Math.max(now,room.start))};
     resetLoadout(p);room.players.set(id,p);
     spawn(room,p,now);
     if(room.phase==='wait' && room.players.size>=2)begin(room,now);
@@ -115,7 +118,7 @@
         burn.at+=1000;
         if(--burn.ticks===0 || !source || p.back)p.burn=null;
       }
-      if(!p.back)W.motion(p,p.dx,p.dz,dt,p.run,room.map,p.slow>now ? .65:1);
+      if(!p.back)W.motion(p,p.dx,p.dz,dt,p.run,room.map,moveFactor(p,now));
     }
     if(room.phase==='play'){
       for(const [id,shot] of room.shots){
@@ -157,11 +160,13 @@
     const delta=b.map((v,i)=>v-a[i]);
     return obstacle(map,a,delta,1)>=1;
   }
+  const moveFactor=(p,now)=>(p.slow>now ? .65:1)*(p.boostUntil>now?p.boost:1);
+  const tagDelay=(p,now)=>Math.round(gear[p.gear].delay*(p.rapidUntil>now ? .7:1));
   const active=(room,now)=>room.phase==='play' && now>=room.start && now<room.end;
   function launch(room,p,now) {
     if(!p || p.back || now<p.ready || !active(room,now) || room.shots.size>=48)return;
     const g=gear[p.gear],c=Math.cos(p.pitch);
-    p.ready=now+g.delay;p.shield=0;
+    p.ready=now+tagDelay(p,now);p.shield=0;
     const from=g.melee?chest(p):position(p);
     const dir=[-Math.sin(p.yaw)*c,Math.sin(p.pitch),-Math.cos(p.yaw)*c];
     const distance=g.melee?g.range:obstacle(room.map,from,dir,g.range*(p.zoom?scopeBonus:1));
@@ -170,7 +175,7 @@
     return shot;
   }
   function damage(room,source,target,amount,now,gearIndex,head=false){
-    const dealt=Math.min(target.hp,amount);
+    const dealt=Math.min(target.hp,Math.round(amount*(1-(target.guardUntil>now?target.guard:0))));
     target.hp-=dealt;
     if(target.hp===0){
       target.back=now+recovery;target.dx=target.dz=0;target.run=false;target.burn=null;
@@ -179,6 +184,72 @@
     }
     return {type:'damage',gear:gearIndex,owner:source.id,target:target.id,amount:dealt,
       head,down:target.hp===0,to:position(target)};
+  }
+  function cast(room,p,index,now){
+    if(!p||p.back||!active(room,now)||!Number.isInteger(index))return [];
+    const champion=Champions.get(p.champion),ability=champion.skills[index];
+    if(!ability||p.skillReady[index]>now)return [];
+    p.skillReady[index]=now+ability.cooldown;p.shield=0;
+    const origin=chest(p);
+    const visual={type:'skillFx',style:ability.style,owner:p.id,name:ability.name,color:champion.color,
+      ultimate:index===3,from:origin,to:origin,radius:1.8};
+    const effects=[visual];
+    const foes=Array.from(room.players.values()).filter(q=>enemy(room,p,q)&&vulnerable(q,now));
+    const hit=(q,amount)=>{
+      if(q&&!q.back)effects.push(damage(room,p,q,amount,now,p.gear));
+    };
+    function near(range,friends=false){
+      visual.radius=range;
+      if(!friends)return foes.filter(q=>distance3(origin,chest(q))<=range&&clearLine(room.map,origin,chest(q)));
+      const allies=[p];
+      if(room.mode==='team')for(const q of room.players.values()){
+        if(q!==p&&!q.back&&q.team===p.team&&distance3(origin,chest(q))<=range&&clearLine(room.map,origin,chest(q)))allies.push(q);
+      }
+      return allies;
+    }
+    function aim(range){
+      const from=position(p),c=Math.cos(p.pitch),dir=[-Math.sin(p.yaw)*c,Math.sin(p.pitch),-Math.cos(p.yaw)*c];
+      let nearest=obstacle(room.map,from,dir,range),target;
+      for(const q of foes){
+        const distance=overlap(from,dir,[q.x,q.y+.9,q.z],[.5,.9,.5],nearest);
+        if(distance<nearest){nearest=distance;target=q;}
+      }
+      visual.from=from;visual.to=from.map((v,i)=>v+nearest*dir[i]);
+      return target;
+    }
+    function displace(q,x,z,distance){
+      const length=Math.hypot(x,z);
+      if(length<.001)return;
+      const segments=Math.ceil(distance/.2);
+      for(let i=0;i<segments;i++)W.move(q,x/length,z/length,distance/(segments*W.walk),false,room.map);
+    }
+    ability.apply({
+      p,near,aim,hit,
+      dash(distance,reverse=false){
+        const moving=!reverse&&Math.hypot(p.dx,p.dz)>.03;
+        const sign=reverse?-1:1;
+        displace(p,moving?p.dx:-Math.sin(p.yaw)*sign,moving?p.dz:-Math.cos(p.yaw)*sign,distance);
+        visual.to=chest(p);
+      },
+      push(q,distance){displace(q,q.x-p.x,q.z-p.z,distance);},
+      slow(q,time){if(q&&!q.back)q.slow=Math.max(q.slow,now+time);},
+      heal(q,amount){q.hp=Math.min(maxHP,q.hp+amount);},
+      cleanse(q){q.slow=0;q.burn=null;},
+      speed(factor,time){p.boost=factor;p.boostUntil=now+time;},
+      rapid(time){p.rapidUntil=Math.max(p.rapidUntil,now+time);},
+      guard(q,factor,time){
+        if(q.guardUntil>now&&q.guard>factor)return;
+        q.guard=factor;q.guardUntil=Math.max(q.guardUntil,now+time);
+      },
+      chain(q,range,amount){
+        const other=foes.filter(t=>t!==q&&!t.back&&radius(q,t)<=range&&clearLine(room.map,chest(q),chest(t)))
+          .sort((a,b)=>radius(q,a)-radius(q,b))[0];
+        if(!other)return;
+        effects.push({type:'chain',gear:4,from:chest(q),to:chest(other)});
+        hit(other,amount);
+      }
+    });
+    return effects;
   }
   function meleeTarget(room,shot,source,now){
     let nearest=shot.distance,result;
@@ -311,10 +382,12 @@
   function snapshot(room,now){
     return {phase:room.phase,round:room.round,mode:room.mode,teams:room.teams.slice(),map:room.map.id,prep:room.phase==='play'?Math.max(0,room.start-now):0,
       left:Math.max(0,room.end-Math.max(now,room.start)),
-      players:[...room.players.values()].map(({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,back,shield,life,ready,slow,burn,coins,owned,scope,flux,repair})=>
-        ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,life,coins,owned,scope,flux,repair,back:Math.max(0,back-now),
+      players:[...room.players.values()].map(({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,back,shield,life,ready,slow,burn,coins,owned,scope,flux,repair,champion,skillReady,boost,boostUntil,guardUntil,rapidUntil})=>
+        ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,life,coins,owned,scope,flux,repair,champion,skillCool:skillReady.map(at=>Math.max(0,at-now)),
+          boost:boostUntil>now?boost:1,guarded:guardUntil>now,rapid:rapidUntil>now,
+          back:Math.max(0,back-now),
           shield:Math.max(0,shield-now),cool:Math.max(0,ready-now),slow:Math.max(0,slow-now),burn:!!burn}))};
   }
-  const api={create,add,step,launch,control,snapshot,gear,items,buy,use,orbPosition,active,killCoins,duration,maxHP};
+  const api={create,add,step,launch,control,snapshot,gear,items,buy,use,orbPosition,cast,active,killCoins,duration,maxHP};
   if(typeof module==='object')module.exports=api;else root.Match=api;
 })(globalThis);

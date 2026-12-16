@@ -25,7 +25,7 @@ function leave(socket){
   delete socket.data.room;
 }
 io.on('connection',socket=>{
-  let lastJoin=0,lastInput=0,lastTag=0,lastAction=0,lastBuy=0;
+  let lastJoin=0,lastInput=0,lastTag=0,lastAction=0,lastBuy=0,lastSkill=0;
   function session(){
     const key=socket.data.room,room=rooms.get(key);
     return {key,room,p:room?.players.get(socket.id)};
@@ -47,7 +47,7 @@ io.on('connection',socket=>{
       room=rooms.get(key);
     }
     if(!room)return ack({ok:false,error:'방을 찾을 수 없습니다.'});
-    if(!Match.add(room,socket.id,name,now))return ack({ok:false,error:'방이 가득 찼습니다.'});
+    if(!Match.add(room,socket.id,name,now,data.champion))return ack({ok:false,error:'방이 가득 찼습니다.'});
     socket.data.room=key;socket.join(key);
     ack({ok:true,code:key,id:socket.id,state:Match.snapshot(room,now)});
   });
@@ -89,6 +89,13 @@ io.on('connection',socket=>{
     }
     const effect=Match.use(room,p,data.action,now);
     if(effect)io.to(key).emit('effect',effect);
+  });
+  socket.on('skill',data=>{
+    const now=Date.now(),{room,p,key}=session();
+    if(!data||now-lastSkill<90||!p||data.round!==room.round||data.life!==p.life)return;
+    lastSkill=now;
+    Match.control(p,data,now);
+    for(const effect of Match.cast(room,p,data.index,now))io.to(key).emit('effect',effect);
   });
   socket.on('leave',()=>leave(socket));
   socket.on('disconnect',()=>leave(socket));

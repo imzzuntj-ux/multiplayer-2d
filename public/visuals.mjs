@@ -110,7 +110,8 @@ function device(i,texture){
 }
 function robot(scene,p){
   const g=group(scene),dark=solid(0x142135),armor=solid(p.color),white=solid(0xe9f3f9);
-  const glow=lit(p.color),eyes=lit(0xa9ffff);
+  const profile=globalThis.Champions.get(p.champion);
+  const glow=lit(p.color),eyes=lit(profile.color);
   armor.emissive.set(p.color);armor.emissiveIntensity=.28;
   box(g,dark,.46,.71,.36,0,.92,0);
   box(g,armor,.66,.44,.46,0,1.1,0);
@@ -127,6 +128,18 @@ function robot(scene,p){
     box(hip,white,.25,.15,.37,0,-.61,-.04);
     box(g,armor,.24,.3,.42,s*.44,1.2,0);
     box(g,dark,.18,.41,.24,s*.44,.89,-.04);
+    if(profile.id==='bastion'){
+      box(g,white,.29,.25,.45,s*.49,1.32,0);
+      box(g,eyes,.25,.045,.09,s*.49,1.31,-.235);
+    }else if(profile.id==='glacier'){
+      const shard=mesh(g,new T.OctahedronGeometry(.17),eyes,s*.42,1.36,.06);
+      shard.scale.y=1.5;shard.rotation.z=s*.35;
+    }else if(profile.id==='spark'){
+      ring(g,eyes,.16,.027,s*.46,1.21,-.23);
+      box(g,white,.19,.14,.22,s*.42,.92,.04);
+    }else{
+      box(g,eyes,.14,.095,.32,s*.41,1.29,-.11).rotation.z=-s*.39;
+    }
   }
   const orb=mesh(g,new T.OctahedronGeometry(.17),lit(gear[p.gear].color),.44,.78,-.32);
   const shield=mesh(g,new T.SphereGeometry(1.05,12,8),new T.MeshBasicMaterial({color:p.color,transparent:true,opacity:.18,wireframe:true}),0,.92,0);
@@ -268,14 +281,48 @@ export function visuals(view){
     }
     const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:g.color,depthWrite:false,blending:T.AdditiveBlending,opacity:.85}));
     halo.scale.setScalar(e.gear===1?2.4:1.35);obj.add(halo);
+    const trail=mesh(obj,new T.BoxGeometry(.062,.062,1),new T.MeshBasicMaterial({
+      color:g.color,transparent:true,opacity:.59,depthWrite:false,blending:T.AdditiveBlending
+    }));
+    trail.scale.z=.01;
     scene.add(obj);
     if(local)kick=1;
-    flights.set(e.id,{obj,spin,from,dir,speed:g.speed,max:e.distance,age:0,gear:e.gear});
+    flights.set(e.id,{obj,spin,trail,from,dir,speed:g.speed,max:e.distance,age:0,gear:e.gear});
   }
   const additive={transparent:true,depthWrite:false,blending:T.AdditiveBlending};
   function addEffect(e){
     if(effects.length>=24)dispose(effects.shift().g);
     effects.push({...e,age:0});
+  }
+  function skill(e){
+    const g=group(scene),a=new T.Vector3(...e.from),b=new T.Vector3(...e.to);
+    const mat=new T.MeshBasicMaterial({color:e.color,side:T.DoubleSide,...additive});
+    const travel=a.distanceTo(b);
+    g.position.copy(b);
+    if((e.style==='beam'||e.style==='dash')&&travel>.08){
+      const line=new T.LineCurve3(a.clone().sub(b),new T.Vector3());
+      const width=e.style==='dash' ? .22:.065;
+      mesh(g,new T.TubeGeometry(line,1,width,7,false),mat);
+    }
+    const ripple=ring(g,mat,1,e.ultimate ? .014:.012,0,.025,0);
+    ripple.rotation.x=-Math.PI/2;
+    const flash=new T.Sprite(new T.SpriteMaterial({map:glow,color:e.color,...additive}));
+    g.add(flash);
+    const marker=e.style==='guard'?
+      mesh(g,new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive})):
+      mesh(g,new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive}));
+    addEffect({g,duration:e.ultimate ? .95:.49,animate(u){
+      const spread=1-(1-u)**3;
+      const maximum=e.style==='beam'?1.05:e.radius;
+      ripple.scale.setScalar(.22+spread*maximum);
+      ripple.position.y=e.style==='dash'||e.style==='beam'?0:-.77+u*.45;
+      mat.opacity=(e.style==='beam' ? .8:.46)*(1-u);
+      flash.scale.setScalar((e.ultimate?3.1:1.75)*(.6+spread));
+      flash.material.opacity=.55*(1-u)**2;
+      marker.scale.setScalar(.25+spread*(e.style==='guard'?1.12:Math.min(1.8,maximum*.3)));
+      marker.rotation.y=u*3;
+      marker.material.opacity=.52*(1-u);
+    }});
   }
   function throwOrb(e){
     const root=group(scene),obj=group(root);
@@ -446,7 +493,7 @@ export function visuals(view){
       for(const p of others){
         if(!robots.has(p.id))robots.set(p.id,robot(scene,p));
         const r=robots.get(p.id),g=r.g;
-        g.visible=!p.back;r.shield.visible=p.shield>0;
+        g.visible=!p.back;r.shield.visible=p.shield>0||p.guarded;
         r.orb.material.color.set(gear[p.gear].color);r.orb.rotation.y=t*3;
         const a=r.life!==p.life?1:1-Math.exp(-dt*18),d=Math.hypot(g.position.x-p.x,g.position.z-p.z);
         r.life=p.life;r.armor.color.set(p.color);r.armor.emissive.set(p.color);
@@ -474,6 +521,8 @@ export function visuals(view){
       if(distance>f.max){
         dispose(f.obj);flights.delete(id);continue;
       }
+      const length=Math.min(distance,f.speed*.035,4.5);
+      f.trail.scale.z=Math.max(.01,length);f.trail.position.z=-length/2;
       f.obj.position.copy(f.from).addScaledVector(f.dir,distance);
       f.spin.rotation.z+=dt*[7,5,19,11,34,15][f.gear];
     }
@@ -509,5 +558,5 @@ export function visuals(view){
     m.animate(t,kick);
     renderer.clear();renderer.render(scene,camera);renderer.clearDepth();renderer.render(front,lens);
   }
-  return {draw,effect,flight,endFlight,throwOrb,area,swing,setMap,clear,canvas:renderer.domElement};
+  return {draw,effect,flight,endFlight,throwOrb,area,swing,skill,setMap,clear,canvas:renderer.domElement};
 }

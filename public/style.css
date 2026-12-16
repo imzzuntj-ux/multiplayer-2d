@@ -154,3 +154,46 @@ h2{font-size:clamp(30px,3vw,55px);letter-spacing:-.03em}
 .sensitivity-control>div{display:flex;justify-content:space-between;align-items:center}
 .sensitivity-control output{font:bold 14px monospace;color:var(--ice)}
 #mouse-sensitivity{width:100%;height:22px;min-height:0;margin:0;padding:0;border:0;background:transparent;accent-color:var(--ice);cursor:pointer}
+
+#champion-edit{display:flex;align-items:center;justify-content:space-between;min-height:38px;text-align:left;font-size:13px}
+#champion-edit b{color:var(--champion);margin-left:6px;letter-spacing:.08em}
+#champion-edit small{color:#a8c2d8}
+#champion-select{width:min(820px,95vw);max-height:94dvh;border:1px solid #6486a1;border-radius:14px;padding:22px;color:#ebf8ff;background:#0e1828;box-shadow:0 24px 95px #000b}
+#champion-select::backdrop{background:#040913cc;backdrop-filter:blur(5px)}
+#champion-select h2{font-size:30px;margin:0 0 18px}
+.champion-layout{display:grid;grid-template-columns:1fr 1.3fr;gap:14px;margin-bottom:16px}
+#champion-cards{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.champion-card{position:relative;display:grid;align-content:end;gap:5px;min-height:114px;text-align:left;padding:12px;border-top:3px solid var(--champion);
+  background:radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--champion) 26%,#142237),#101b2b 72%)}
+.champion-card::before{content:"";position:absolute;top:16px;left:12px;width:46px;height:40px;background:var(--champion);opacity:.66}
+.champion-card:nth-child(1)::before{clip-path:polygon(0 88%,48% 8%,100% 8%,54% 84%,37% 84%,70% 31%,54% 31%,20% 88%)}
+.champion-card:nth-child(2)::before{clip-path:polygon(8% 8%,92% 8%,92% 57%,50% 98%,8% 57%,8% 8%,23% 22%,23% 54%,50% 79%,77% 53%,77% 22%,23% 22%)}
+.champion-card:nth-child(3)::before{clip-path:polygon(49% 0,96% 48%,49% 100%,4% 48%,49% 0,49% 23%,74% 48%,49% 77%,26% 48%,49% 23%)}
+.champion-card:nth-child(4)::before{clip-path:polygon(56% 0,15% 54%,45% 54%,38% 100%,86% 38%,57% 38%,78% 0)}
+.champion-card strong{font-size:15px;color:var(--champion);letter-spacing:.04em}
+.champion-card span{font-size:12px;color:#bfcee2}
+.champion-card[aria-pressed=true]{outline:2px solid var(--champion);outline-offset:-2px}
+.champion-detail{padding:13px;border:1px solid #58738c55;background:#132338;border-radius:8px}
+.champion-detail h3{margin:0;color:var(--champion);font-size:19px}
+#champion-detail{list-style:none;padding:0;margin:5px 0 0}
+#champion-detail li{display:grid;grid-template-columns:32px 1fr;gap:9px;align-items:start;padding:7px 0;border-bottom:1px solid #7a9cbb2e}
+#champion-detail li:last-child{border:0}
+#champion-detail p{font-size:12px;color:#bdd2e5;line-height:1.32;margin:3px 0 0}
+#champion-detail kbd,#skill-slots kbd{display:grid;place-items:center;padding:3px 6px;background:#294056;border-radius:4px;color:#e7f7ff;font:bold 12px monospace}
+#champion-detail .ultimate strong,#champion-detail .ultimate kbd{color:#ffdc8c}
+#champion-select .primary{width:100%;min-height:40px}
+#ability-hud{position:absolute;bottom:calc(4% + 123px);left:50%;transform:translateX(-50%);text-align:center;max-width:96vw}
+#skill-champion{display:block;font:bold 11px monospace;letter-spacing:.12em;margin-bottom:4px}
+#skill-slots{display:flex;gap:4px}
+.ability-slot{position:relative;display:grid;grid-template-columns:min-content 1fr;column-gap:5px;align-items:center;min-width:106px;padding:5px 6px 7px;
+  white-space:nowrap;background:#0b1b2aee;border:1px solid #65899f88;border-radius:5px;overflow:hidden;text-align:left}
+.ability-slot b{font-size:11px;margin-right:2px}.ability-slot small{font-size:10px;grid-column:2;color:#b4e2f9}
+.ability-slot .ultimate,.ability-slot.ultimate kbd{color:#ffdc8c}
+.ability-slot i{position:absolute;bottom:0;left:0;width:100%;height:2px;background:var(--champion);transform-origin:left}
+.ability-slot.ultimate i{background:#ffc96b}.ability-slot.charging{opacity:.74}
+@media(max-width:620px){
+  .champion-layout{grid-template-columns:1fr;gap:8px}
+  .champion-card{min-height:56px}.champion-card::before{width:25px;height:22px;left:auto;right:9px;top:10px}
+  .ability-slot{min-width:68px;column-gap:3px;padding-inline:4px}.ability-slot b{font-size:9px}
+  #ability-hud{bottom:calc(4% + 157px)}
+}

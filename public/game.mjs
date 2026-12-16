@@ -1,4 +1,5 @@
-import {visuals} from './visuals.mjs?v=051';
+import {visuals} from './visuals.mjs?v=060';
+import {championUI} from './champions-ui.mjs?v=060';
 import {createShop} from './shop.mjs?v=051';
 import {createGameAudio} from './audio.mjs?v=053';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
@@ -36,7 +37,8 @@ $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
 let layout=W.maps[0],toast='',toastUntil=0;
-const shop=createShop(purchase),sfx=createGameAudio();
+const shop=createShop(purchase),sfx=createGameAudio(),champions=championUI();
+const abilityKeys=globalThis.Champions.keys.map(key=>'Key'+key);
 let mode='',shopReturnMode='',dragging=false,held=false,nextTag=0,sound=true,flash=0,feed=[],lastBoard='';
 const icons=[
   'M12 2 21 12 12 22 3 12Z M12 7 16 12 12 17 8 12Z',
@@ -125,7 +127,10 @@ function practice(){
   if(!gfx||pending||room)return;
   solo=true;sim=M.create('solo',W.getMap(new URLSearchParams(location.search).get('map')),true);
   const now=soloTime=0;
-  for(const [n,name] of ['나','NOVA','ECHO','SOL','ION'].entries())M.add(sim,String(n),name,now);
+  const choices=globalThis.Champions.champions;
+  for(const [n,name] of ['나','NOVA','ECHO','SOL','ION'].entries()){
+    M.add(sim,String(n),name,now,n===0?champions.selected():choices[n-1].id);
+  }
   start('LOCAL','0',M.snapshot(sim,now));
 }
 function enter(create){
@@ -134,12 +139,12 @@ function enter(create){
   if(!name){$('message').textContent='닉네임을 입력해 줘.';$('name').focus();return;}
   if(!create && !/^[a-f0-9]{8}$/i.test(code)){$('message').textContent='방 코드 8자리를 확인해 줘.';return;}
   pending=true;ready();$('message').textContent='';
-  socket.timeout(8000).emit('enter',{name,create,code,mode:$('match-mode').value},(err,res)=>{
+  socket.timeout(8000).emit('enter',{name,create,code,mode:$('match-mode').value,champion:champions.selected()},(err,res)=>{
     if(!pending)return;
     pending=false;ready();
     if(err){if(socket.connected)socket.emit('leave');lobby('서버 응답 시간 초과');return;}
     if(!res?.ok){$('message').textContent=res?.error||'참가 실패';return;}
-    if(!res.state?.map){socket.emit('leave');lobby('서버 업데이트 중이야. 새로고침해 줘.');return;}
+    if(!res.state?.map||!res.state.players?.[0]?.skillCool){socket.emit('leave');lobby('서버 업데이트 중이야. 새로고침해 줘.');return;}
     start(res.code,res.id,res.state);
   });
 }
@@ -217,6 +222,12 @@ window.addEventListener('keydown',e=>{
     if(target.back)return;
     if(target.scope)zoom=aimMode==='hold'||!zoom;
     else notify('상점 B에서 포커스 조준경을 구매해 줘.');
+  }
+  const skill=abilityKeys.indexOf(e.code);
+  if(skill>=0&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault();
+    if(!e.repeat)castSkill(skill);
+    return;
   }
   if(!e.repeat && e.code==='KeyG')action('flux');
   if(!e.repeat && e.code==='KeyH')action('repair');
@@ -307,7 +318,27 @@ function action(name){
     }
   }else if(socket.connected)socket.emit('action',data);
 }
+function castSkill(index){
+  if(!mode||target.back||state.phase!=='play'||state.prep>0)return;
+  const available=target.skillCool[index]-(solo?0:performance.now()-stamp);
+  if(available>0)return;
+  const data={...input(),index,round:state.round,life:target.life};
+  if(solo){
+    const p=sim.players.get(id);M.control(p,data,soloTime);
+    for(const event of M.cast(sim,p,index,soloTime))effect(event);
+  }else if(socket.connected)socket.emit('skill',data);
+}
 function effect(e){
+  if(e.type==='skillFx'){
+    gfx.skill(e);
+    const voice={dash:'throw',beam:'pulse',wave:'zone',buff:'gravity',guard:'repair',heal:'repair'}[e.style];
+    sfx.play(e.ultimate?'burst':voice,e.owner===id?null:e.to,me);
+    if(e.owner===id){
+      notify(e.name);
+      if(e.style==='dash'&&me){me.x=e.to[0];me.y=e.to[1]-1;me.z=e.to[2];}
+    }
+    return;
+  }
   if(e.type==='throw'){
     gfx.throwOrb(e);
     sfx.play('throw',e.owner===id?null:e.from,me);
@@ -354,9 +385,10 @@ function effect(e){
     feed=feed.slice(0,4);
   }
 }
+function weaponDelay(){return Math.round(M.gear[selected].delay*(target?.rapid ? .7:1));}
 function activate(now){
   if(!mode||target.back||now<nextTag||state.phase!=='play'||state.prep>0)return;
-  nextTag=now+M.gear[selected].delay;
+  nextTag=now+weaponDelay();
   const data={...input(),round:state.round,life:target.life};
   if(solo){
     const p=sim.players.get(id);M.control(p,data,soloTime);
@@ -439,6 +471,7 @@ function paintMap(){
 }
 function hud(now){
   const elapsed=solo?0:now-stamp,waiting=state.phase==='wait',result=state.phase==='result';
+  champions.hud(target,elapsed,!waiting&&!result&&!target.back&&state.prep<=elapsed);
   const left=waiting?600:Math.max(0,Math.ceil((state.left-elapsed)/1000));
   const pad=n=>String(n).padStart(2,'0');
   $('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);
@@ -463,7 +496,7 @@ function hud(now){
   $('reticle').classList.toggle('hit',flash>now);
   feed=feed.filter(e=>e.until>now).slice(0,4);
   $('feed').textContent=feed.map(e=>e.text).join('\n');
-  $('meter').firstElementChild.style.width=100*Math.max(0,1-Math.max(0,nextTag-now)/M.gear[selected].delay)+'%';
+  $('meter').firstElementChild.style.width=100*Math.max(0,1-Math.max(0,nextTag-now)/weaponDelay())+'%';
   paintBoard();
 }
 let prev=performance.now(),fps=60,lastHud=0,lastLobby=0;
@@ -482,7 +515,7 @@ function frame(now){
     localStep(i,soloTime,mode?dt:0);
   }
   else if(!target.back&&state.phase!=='result'){
-    W.motion(me,i.dx,i.dz,dt,i.run,layout,target.slow>now-stamp ? .65:1);
+    W.motion(me,i.dx,i.dz,dt,i.run,layout,(target.slow>now-stamp ? .65:1)*target.boost);
     const d=Math.hypot(me.x-target.x,me.z-target.z);
     if(d>3){Object.assign(me,{x:target.x,y:target.y,z:target.z,vy:target.vy,grounded:target.grounded});}
     else if(d>(moving ? .55:.025)){
