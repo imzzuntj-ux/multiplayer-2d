@@ -3,20 +3,20 @@
   const skill=(name,detail,seconds,style,apply)=>({name,detail,cooldown:seconds*1000,style,apply});
   const champions=[
     {id:'vector',name:'VECTOR',trait:'위상 이동',color:'#59ddff',skills:[
-      skill('위상 돌진','이동 방향으로 최대 6m 돌진',7,'dash',a=>a.dash(6)),
-      skill('위상 잔상','3초간 이동 속도 +35%, 1.5초간 받는 피해 40% 감소',11,'buff',a=>{a.speed(1.35,3000);a.guard(a.p,.4,1500);}),
-      skill('정밀 펄스','정면 16m 내 상대에게 26 피해',9,'beam',a=>a.hit(a.aim(16),26)),
+      skill('귀환 표식','6m 돌진. 출발점에 4초간 귀환 표식 설치',7,'dash',a=>{a.anchor();a.dash(6);}),
+      skill('위상 귀환','표식이 있으면 즉시 출발점으로 귀환. 3초간 이동 속도 +35%, 1.5초간 받는 피해 40% 감소',11,'buff',a=>{a.recall();a.speed(1.35,3000);a.guard(a.p,.4,1500);}),
+      skill('궤도 절단','16m 직선상 첫 상대에게 26 피해. 표식 유지 중 38 피해',9,'beam',a=>a.hit(a.aim(16),a.marked()?38:26)),
       skill('광속 절단','7m 돌진하며 경로의 상대에게 38 피해. 5초간 이동 속도 +45%, 받는 피해 35% 감소',58,'dash',a=>{
         a.dash(7,false,38);a.speed(1.45,5000);a.guard(a.p,.35,5000);
       })
     ]},
     {id:'bastion',name:'BASTION',trait:'충격 반발',color:'#ffc56a',skills:[
-      skill('장갑 전개','3초간 받는 피해 45% 감소',11,'guard',a=>a.guard(a.p,.45,3000)),
-      skill('반발 충격파','반경 5m의 상대에게 18 피해를 주고 최대 2.5m 밀어냄',10,'wave',a=>{
-        for(const q of a.near(5)){a.push(q,2.5);a.hit(q,18);}
+      skill('축압 장갑','3초간 피해 45% 감소. 막은 피해를 최대 24까지 저장',11,'guard',a=>a.guard(a.p,.45,3000)),
+      skill('압력 방출','저장한 충격을 소비해 반경 5m에 18~42 피해를 주고 최대 2.5m 밀어냄',10,'wave',a=>{
+        const power=a.release();for(const q of a.near(5)){a.push(q,2.5);a.hit(q,18+power);}
       }),
-      skill('현장 수리','자신은 HP 26, 반경 6m의 팀원은 HP 16 회복',13,'heal',a=>{
-        a.heal(a.p,26);for(const q of a.near(6,true))if(q!==a.p)a.heal(q,16);
+      skill('압력 용접','축압량을 소모해 자신 HP 26~50, 6m 내 팀원 HP 16~40 회복',13,'heal',a=>{
+        const power=a.release();a.heal(a.p,26+power);for(const q of a.near(6,true))if(q!==a.p)a.heal(q,16+power);
       }),
       skill('성채 강하','반경 8m의 상대에게 24 피해와 밀치기. 자신과 범위 내 팀원은 5초간 받는 피해 55% 감소',66,'guard',a=>{
         for(const q of a.near(8)){a.push(q,3.5);a.hit(q,24);}
@@ -27,8 +27,8 @@
       skill('냉각 광선','정면 18m 내 상대에게 18 피해와 2.5초 감속',8,'beam',a=>{
         const q=a.aim(18);a.hit(q,18);a.slow(q,2500);
       }),
-      skill('서리 파동','반경 5m의 상대에게 14 피해와 3초 감속',12,'wave',a=>{
-        for(const q of a.near(5)){a.hit(q,14);a.slow(q,3000);}
+      skill('결정 지뢰','발밑에 5초 지속 지뢰 설치. 상대가 5m 안에 들어오면 14 피해와 3초 감속',12,'wave',a=>{
+        a.mine();
       }),
       skill('빙정 탈피','주변 4m에 2초 감속을 남기고 4.5m 후퇴. 2초간 받는 피해 40% 감소',9,'dash',a=>{
         for(const q of a.near(4))a.slow(q,2000);
@@ -43,7 +43,7 @@
         const q=a.aim(16);
         if(q){a.hit(q,20);a.chain(q,5,12);}
       }),
-      skill('장비 과충전','4초간 장비 재사용 시간 30% 감소',12,'buff',a=>a.rapid(4000)),
+      skill('회로 재점화','연쇄 스파크를 즉시 재충전하고 4초간 장비 재사용 시간 30% 감소',12,'buff',a=>{a.recharge();a.rapid(4000);}),
       skill('절연 펄스','자신과 7m 내 팀원의 감속·연소 해제, HP 18 회복, 2초간 받는 피해 25% 감소',14,'heal',a=>{
         for(const q of a.near(7,true)){a.heal(q,18);a.cleanse(q);a.guard(q,.25,2000);}
       }),

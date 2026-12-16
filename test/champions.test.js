@@ -92,3 +92,21 @@ test('guard reduces damage and SPARK haste reduces the weapon cooldown',()=>{
   Match.launch(other.room,other.p,2000);
   assert.equal(other.p.ready,2231);
 });
+
+test('Vector mark, stored pressure, proximity mine and circuit reset',()=>{
+  const v=fixture('vector');
+  Match.cast(v.room,v.p,0,2000);
+  const mark=v.p.anchor;
+  v.p.yaw=Math.PI;
+  Match.cast(v.room,v.p,2,2100);assert.equal(v.q.hp,62);
+  Match.cast(v.room,v.p,1,2200);close(v.p.z,mark.z);assert.equal(v.p.anchor,null);
+  const b=fixture('bastion');Match.cast(b.room,b.p,0,2000);
+  Match.launch(b.room,b.q,2010);Match.step(b.room,2050,.05);
+  assert.ok(b.p.pressure>0);const pressure=b.p.pressure;
+  Match.cast(b.room,b.p,1,2100);assert.equal(b.q.hp,82-pressure);assert.equal(b.p.pressure,0);
+  const ice=fixture('glacier');
+  ice.q.z=ice.other.z=-8;Match.cast(ice.room,ice.p,1,2000);assert.equal(ice.room.mines.length,1);
+  ice.q.z=13;Match.step(ice.room,2300,.05);assert.equal(ice.q.hp,86);assert.equal(ice.room.mines.length,0);
+  const spark=fixture('spark');Match.cast(spark.room,spark.p,0,2000);
+  Match.cast(spark.room,spark.p,1,2200);assert.ok(Match.cast(spark.room,spark.p,0,2400).length);
+});

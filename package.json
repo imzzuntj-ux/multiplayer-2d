@@ -1,10 +1,10 @@
 {
   "name": "multiplayer-2d",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check public/world.js && node --check public/game.mjs && node --check public/match.js && node --check public/visuals.mjs && node --check public/shop.mjs && node --check public/music.mjs && node --check public/audio.mjs && node --check public/champions.js && node --check public/champions-ui.mjs",
+    "check": "node --check server.js && node --check public/world.js && node --check public/game.mjs && node --check public/match.js && node --check public/visuals.mjs && node --check public/skill-art.mjs && node --check public/shop.mjs && node --check public/music.mjs && node --check public/audio.mjs && node --check public/champions.js && node --check public/champions-ui.mjs",
     "test": "node --test"
   },
   "engines": {

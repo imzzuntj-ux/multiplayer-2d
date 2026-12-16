@@ -1,4 +1,4 @@
-import {scorePlayer} from './music.mjs?v=070';
+import {scorePlayer} from './music.mjs?v=080';
 // Original game sound effects built from transients, filtered noise and resonant bodies.
 const attacks=['pulse','gravity','inferno','frost','arc','void','rift'];
 const tau=2*Math.PI;

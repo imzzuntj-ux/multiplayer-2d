@@ -1,3 +1,4 @@
+import {skillArt} from './skill-art.mjs?v=080';
 import * as T from '/vendor/three.module.js';
 const {gear,orbPosition}=globalThis.Match, W=globalThis.World;
 const solid=(color,metalness=.28)=>new T.MeshStandardMaterial({color,metalness,roughness:.35});
@@ -403,6 +404,26 @@ export function visuals(view){
         for(const child of bolts.children)if(child.isSprite)child.material.opacity=1-u;
       };
     }
+    // Trace ultimate impacts at the positions validated by the simulation.
+    const contacts=[];
+    for(const point of (e.contacts||[])){
+      const at=new T.Vector3(...point).sub(end);
+      const seal=group(g);seal.position.copy(at);contacts.push(seal);
+      if(e.champion==='spark'){
+        const path=Array.from({length:10},(_,i)=>new T.Vector3(
+          i===9?0:Math.sin(i*7)*.6,7-i*7/9,i===9?0:Math.cos(i*11)*.52));
+        mesh(seal,new T.TubeGeometry(new T.CatmullRomCurve3(path),18,.11,5),white);
+      }else if(e.champion==='glacier'){
+        for(let i=0;i<5;i++){
+          const a=i*Math.PI*.4;
+          mesh(seal,new T.OctahedronGeometry(.38),tint,.55*Math.sin(a),0,.55*Math.cos(a)).scale.y=3.5;
+        }
+      }else if(e.champion==='vector'){
+        for(const sign of [-1,1])box(seal,white,.08,3,.09).rotation.z=sign*.72;
+      }else{
+        for(let i=0;i<4;i++)ring(seal,tint,1.05,.035,0,i*.42-.7).rotation.x=Math.PI/2;
+      }
+    }
     addEffect({g,duration:e.champion==='vector'?1.03:1.55,animate(u){
       const k=1-(1-Math.min(1,u*1.65))**3;
       tint.opacity=.86*(1-u*u);white.opacity=.78*(1-u);
@@ -410,39 +431,19 @@ export function visuals(view){
       motes.scale.setScalar(1);
       motes.scale.x=motes.scale.z=.35+radius*k;
       motes.position.y=-1+u*2.2;motes.rotation.y=u*1.7;motes.material.opacity=1-u*u;
+      for(const seal of contacts)seal.scale.setScalar(.7+.45*Math.sin(Math.PI*u));
       update(u,k);
     }});
   }
   function skill(e){
     if(e.ultimate)return ultimate(e);
-    const g=group(scene),a=new T.Vector3(...e.from),b=new T.Vector3(...e.to);
-    const mat=new T.MeshBasicMaterial({color:e.color,side:T.DoubleSide,...additive});
-    const travel=a.distanceTo(b);
-    g.position.copy(b);
-    if((e.style==='beam'||e.style==='dash')&&travel>.08){
-      const line=new T.LineCurve3(a.clone().sub(b),new T.Vector3());
-      const width=e.style==='dash' ? .22:.065;
-      mesh(g,new T.TubeGeometry(line,1,width,7,false),mat);
+    if(e.slot===4){
+      const mine=effects.find(f=>f.mine===e.owner);
+      if(mine){dispose(mine.g);effects.splice(effects.indexOf(mine),1);}
     }
-    const ripple=ring(g,mat,1,.012,0,.025,0);
-    ripple.rotation.x=-Math.PI/2;
-    const flash=new T.Sprite(new T.SpriteMaterial({map:glow,color:e.color,...additive}));
-    g.add(flash);
-    const marker=e.style==='guard'?
-      mesh(g,new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive})):
-      mesh(g,new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:e.color,wireframe:true,...additive}));
-    addEffect({g,duration:.49,animate(u){
-      const spread=1-(1-u)**3;
-      const maximum=e.style==='beam'?1.05:e.radius;
-      ripple.scale.setScalar(.22+spread*maximum);
-      ripple.position.y=e.style==='dash'||e.style==='beam'?0:-.77+u*.45;
-      mat.opacity=(e.style==='beam' ? .8:.46)*(1-u);
-      flash.scale.setScalar(1.75*(.6+spread));
-      flash.material.opacity=.55*(1-u)**2;
-      marker.scale.setScalar(.25+spread*(e.style==='guard'?1.12:Math.min(1.8,maximum*.3)));
-      marker.rotation.y=u*3;
-      marker.material.opacity=.52*(1-u);
-    }});
+    const art=skillArt(e);
+    if(e.champion==='glacier'&&e.slot===1)art.mine=e.owner;
+    scene.add(art.g);addEffect(art);
   }
   function throwOrb(e){
     const root=group(scene),obj=group(root);
@@ -670,6 +671,11 @@ export function visuals(view){
     m.root.position.set(me? .86*aspect:.56*aspect,me?-.66+Math.sin(bob)*.032:.425+Math.sin(t*1.55)*.052,-3);
     m.root.scale.setScalar(me ? .258+kick*.045:Math.min(.423,aspect*.275,innerHeight/1550));
     m.root.rotation.set(.18,me?-.46:-.32,me?-.25:.1);
+    if(me){
+      m.root.position.z+=me.recoilUp*2.8;
+      m.root.rotation.x+=me.recoilUp*3.3;
+      m.root.rotation.z-=me.recoilSide*3;
+    }
     if(me&&gear[selected].melee&&handSwing>0){
       const thrust=Math.sin(Math.PI*handSwing);
       m.root.position.x-=thrust*.65;m.root.position.z-=thrust*.66;

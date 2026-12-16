@@ -1,7 +1,7 @@
-import {visuals} from './visuals.mjs?v=070';
-import {championUI} from './champions-ui.mjs?v=070';
-import {createShop} from './shop.mjs?v=070';
-import {createGameAudio} from './audio.mjs?v=070';
+import {visuals} from './visuals.mjs?v=080';
+import {championUI} from './champions-ui.mjs?v=080';
+import {createShop} from './shop.mjs?v=080';
+import {createGameAudio} from './audio.mjs?v=080';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
 const keys=new Set();
@@ -36,6 +36,23 @@ sensitivityInput.addEventListener('input',()=>{
 $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
+// Vertical kick, horizontal kick and recovery time, in radians and seconds.
+const recoilProfiles=[
+  [.029,.005,.23],[.095,.014,.40],[.043,.024,.33],[.052,.006,.26],
+  [.031,.040,.25],[.107,.010,.46],[.018,.053,.20]
+];
+let recoilUp=0,recoilSide=0,recoilTime=.25,shotCount=0;
+function kickAim(index){
+  const [up,side,time]=recoilProfiles[index];
+  const strength=zoom?.72:1;
+  recoilUp=Math.min(.20,recoilUp+up*strength);
+  recoilSide=Math.max(-.11,Math.min(.11,recoilSide+side*strength*(shotCount++%2?-1:1)));
+  recoilTime=time;
+}
+function viewAim(){
+  const yaw=me.yaw+recoilSide;
+  return {yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),pitch:Math.min(1.45,me.pitch+recoilUp)};
+}
 let layout=W.maps[0],toast='',toastUntil=0;
 const shop=createShop(purchase),sfx=createGameAudio(),champions=championUI();
 const abilityKeys=globalThis.Champions.keys.map(key=>'Key'+key);
@@ -137,6 +154,7 @@ function apply(s){
   stamp=performance.now();
   if(!me || p.life!==target?.life){
     me={x:p.x,y:p.y,z:p.z,vy:p.vy,grounded:p.grounded,yaw:p.yaw,pitch:0};
+    recoilUp=recoilSide=shotCount=0;
     nextTag=0;held=false;zoom=false;lastJump=-Infinity;
   }
   if(!solo && (Math.abs(me.y-p.y)>.82 ||
@@ -281,9 +299,9 @@ function input(){
   const has=(a,b)=>keys.has(a)||keys.has(b);
   const f=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'));
   const r=Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft'));
-  const {yaw,pitch}=me,n=Math.max(1,Math.hypot(f,r));
+  const {yaw}=me,n=Math.max(1,Math.hypot(f,r));
   return {dx:(r*Math.cos(yaw)-f*Math.sin(yaw))/n,dz:(-f*Math.cos(yaw)-r*Math.sin(yaw))/n,
-    yaw,pitch,gear:selected,zoom,run:has('ShiftLeft','ShiftRight')};
+    ...viewAim(),gear:selected,zoom,run:has('ShiftLeft','ShiftRight')};
 }
 setInterval(()=>{if(room&&!solo&&socket.connected)socket.volatile.emit('input',input());},50);
 function notify(message){
@@ -366,10 +384,10 @@ function castSkill(index){
 function effect(e){
   if(e.type==='skillFx'){
     gfx.skill(e);
-    const voice={dash:'throw',beam:'pulse',wave:'zone',buff:'gravity',guard:'repair',heal:'repair'}[e.style];
+    const voice=e.style==='shatter'?'frost':{dash:'throw',beam:'pulse',wave:'zone',buff:'gravity',guard:'repair',heal:'repair'}[e.style];
     sfx.play(e.ultimate?e.champion:voice,e.owner===id?null:e.to,me,e.ultimate?1.5:1);
     if(e.owner===id){
-      if(e.style==='dash'&&me){me.x=e.to[0];me.y=e.to[1]-1;me.z=e.to[2];}
+      if((e.style==='dash'||e.moved)&&me){me.x=e.to[0];me.y=e.to[1]-1;me.z=e.to[2];}
     }
     return;
   }
@@ -387,6 +405,7 @@ function effect(e){
   if(e.type==='launch'||e.type==='melee'){
     if(e.type==='melee')gfx.swing(e,e.owner===id);
     else gfx.flight(e,e.owner===id);
+    if(e.owner===id&&me&&!target?.back)kickAim(e.gear);
     sfx.attack(e.gear,e.owner===id?null:e.from,me);
     return;
   }
@@ -548,6 +567,8 @@ function frame(now){
     return;
   }
   if(elapsed>0)fps=fps*.91+.09/elapsed;
+  const recovery=Math.exp(-Math.max(0,elapsed)/recoilTime);
+  recoilUp*=recovery;recoilSide*=recovery;
   const i=input(),moving=!!(i.dx||i.dz)&&!target.back&&state.phase!=='result';
   if(solo){
     if(mode||state.phase==='result')soloTime+=elapsed*1000;
@@ -565,7 +586,7 @@ function frame(now){
   if(held)activate(now);
   if(now-lastHud>65){hud(now);lastHud=now;}
   me.zoom=zoom&&!!mode;
-  gfx.draw(now/1000,dt,selected,me,state.players.filter(p=>p.id!==id),
+  gfx.draw(now/1000,dt,selected,{...me,...viewAim(),recoilUp,recoilSide},state.players.filter(p=>p.id!==id),
     state.phase==='play'?1-state.left/M.duration:0,moving,moving&&i.run);
 }
 try{

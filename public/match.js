@@ -54,7 +54,7 @@
       if(dist>best){best=dist;p.x=x;p.z=z;}
     }
     Object.assign(p,{dx:0,dz:0,run:false,yaw:Math.atan2(p.x,p.z),pitch:0,
-      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,guard:0,guardUntil:0,guards:[],boost:1,boostUntil:0,rapidUntil:0,back:0,ready:now,
+      y:0,vy:0,grounded:true,zoom:false,hp:maxHP,slow:0,burn:null,guard:0,guardUntil:0,guards:[],anchor:null,pressure:0,boost:1,boostUntil:0,rapidUntil:0,back:0,ready:now,
       shield:Math.max(now,room.start)+1500,life:p.life+1,last:now});
   }
   function resetStats(p){
@@ -74,7 +74,7 @@
     const reset=room.phase==='result';
     room.phase='play';room.start=now+(room.practice?0:preparation);room.end=room.start+duration;
     room.round++;
-    room.teams=[0,0];room.shots.clear();room.fields.clear();room.orbs.clear();
+    room.mines=[];room.teams=[0,0];room.shots.clear();room.fields.clear();room.orbs.clear();
     if(room.mode==='team'){
       const squads=[[],[]];
       for(const p of room.players.values())squads[p.team].push(p);
@@ -134,6 +134,7 @@
       if(!p.back)W.motion(p,p.dx,p.dz,dt,p.run,room.map,moveFactor(p,now));
     }
     if(room.phase==='play'){
+      room.mines=room.mines.filter(m=>tickMine(room,m,now,effects));
       for(const [id,shot] of room.shots){
         if(!advance(room,shot,now,dt,effects))room.shots.delete(id);
       }
@@ -190,6 +191,9 @@
   function damage(room,source,target,amount,now,gearIndex,head=false){
     const reduction=target.guards.reduce((best,g)=>g.until>now?Math.max(best,g.factor):best,0);
     const dealt=Math.min(target.hp,Math.round(amount*(1-reduction)));
+    if(target.champion==='bastion'&&reduction>0){
+      target.pressure=Math.min(24,target.pressure+amount-Math.round(amount*(1-reduction)));
+    }
     target.hp-=dealt;source.damage+=dealt;
     if(target.hp===0){
       target.deaths++;target.back=now+recovery;target.dx=target.dz=0;target.run=false;target.burn=null;
@@ -199,6 +203,20 @@
     return {type:'damage',gear:gearIndex,owner:source.id,target:target.id,amount:dealt,
       head,down:target.hp===0,to:position(target)};
   }
+  function tickMine(room,m,now,effects){
+    const owner=room.players.get(m.owner);
+    if(!owner||owner.life!==m.life||owner.back||now>=m.until)return false;
+    const targets=Array.from(room.players.values()).filter(q=>enemy(room,owner,q)&&vulnerable(q,now)&&
+      distance3(m.point,chest(q))<=5&&clearLine(room.map,m.point,chest(q)));
+    if(!targets.length)return true;
+    effects.push({type:'skillFx',style:'shatter',champion:'glacier',slot:4,color:'#bcecff',owner:m.owner,
+      from:m.point,to:m.point,radius:5});
+    for(const q of targets){
+      effects.push(damage(room,owner,q,14,now,owner.gear));
+      if(!q.back)q.slow=Math.max(q.slow,now+3000);
+    }
+    return false;
+  }
   function cast(room,p,index,now){
     if(!p||p.back||!active(room,now)||!Number.isInteger(index))return [];
     const champion=Champions.get(p.champion),ability=champion.skills[index];
@@ -206,11 +224,13 @@
     p.skillReady[index]=now+ability.cooldown;p.shield=0;
     const origin=chest(p);
     const visual={type:'skillFx',style:ability.style,owner:p.id,name:ability.name,color:champion.color,
-      champion:champion.id,ultimate:index===3,from:origin,to:origin,radius:1.8};
+      slot:index,yaw:p.yaw,champion:champion.id,ultimate:index===3,from:origin,to:origin,radius:1.8};
     const effects=[visual];
     const foes=Array.from(room.players.values()).filter(q=>enemy(room,p,q)&&vulnerable(q,now));
     const hit=(q,amount)=>{
-      if(q&&!q.back)effects.push(damage(room,p,q,amount,now,p.gear));
+      if(!q||q.back)return;
+      if(visual.ultimate)(visual.contacts??=[]).push(chest(q));
+      effects.push(damage(room,p,q,amount,now,p.gear));
     };
     function near(range,friends=false){
       visual.radius=range;
@@ -239,6 +259,21 @@
     }
     ability.apply({
       p,near,aim,hit,
+      marked(){return p.anchor&&p.anchor.until>now;},
+      anchor(){p.anchor={x:p.x,y:p.y,z:p.z,until:now+4000};},
+      recall(){
+        if(!p.anchor||p.anchor.until<=now)return;
+        const {x,y,z}=p.anchor;
+        Object.assign(p,{x,y,z,vy:0,grounded:false,anchor:null});
+        visual.to=chest(p);visual.moved=true;
+      },
+      release(){const power=p.pressure;p.pressure=0;return power;},
+      recharge(){p.skillReady[0]=now;},
+      mine(){
+        const mine={owner:p.id,life:p.life,point:origin,until:now+5000};
+        visual.radius=5;
+        if(tickMine(room,mine,now,effects))room.mines.push(mine);
+      },
       chilled(q){return q.slow>now;},
       dash(distance,reverse=false,damage=0){
         const moving=!reverse&&Math.hypot(p.dx,p.dz)>.03;
@@ -267,6 +302,7 @@
       },
       rapid(time){p.rapidUntil=Math.max(p.rapidUntil,now+time);},
       guard(q,factor,time){
+        if(visual.ultimate&&champion.id==='bastion')(visual.contacts??=[]).push(chest(q));
         // Keep shorter, stronger shields from replacing a longer one.
         q.guards=q.guards.filter(g=>g.until>now);
         q.guards.push({factor,until:now+time});

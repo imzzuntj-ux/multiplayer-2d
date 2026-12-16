@@ -7,7 +7,7 @@ const chords=[
 const motif=[0,2,3,1,4,3,2,1, 0,2,4,3,1,3,2,3];
 const tau=Math.PI*2;
 export function instrument(kind,rate){
-  const duration={felt:2.8,bow:4.2,horn:3.6,drum:1.15,brush:.52,swell:1.6}[kind];
+  const duration={felt:2.8,bow:4.2,horn:3.6,drum:1.15,brush:.52,swell:1.6,strings:.55,snare:.38}[kind];
   const data=new Float32Array(Math.round(rate*duration));
   let seed=781,air=0,low=0;
   for(let i=0;i<data.length;i++){
@@ -24,6 +24,11 @@ export function instrument(kind,rate){
       const fundamental=.38*Math.sin(phase)+.2*Math.sin(phase*1.004)+.16*Math.sin(phase*.997);
       const detail=.15*Math.sin(phase*2)+.08*Math.sin(phase*3)+.04*Math.sin(phase*4);
       v=(fundamental+detail*(brass?1.6:.65)+.028*low)*Math.min(1,t/(brass?.08:.45))*Math.pow(1-u,1.35);
+    }else if(kind==='strings'){
+      const scrape=(.35*Math.sin(x)+.22*Math.sin(x*2.006)+.15*Math.sin(x*3)+.1*Math.sin(x*5.01));
+      v=(scrape+.12*(air-low)*Math.exp(-45*t))*Math.min(1,t/.013)*Math.exp(-9*t);
+    }else if(kind==='snare'){
+      v=(.72*(air-low)*Math.exp(-16*t)+.35*Math.sin(x*.83)*Math.exp(-30*t));
     }else if(kind==='drum'){
       v=.78*Math.sin(tau*(55*t+2.1*(1-Math.exp(-38*t))))*Math.exp(-6*t)
         +(.52*low+.18*air)*Math.exp(-19*t);
@@ -70,25 +75,42 @@ export function scorePlayer(ctx,out,room){
     bus.gain.setTargetAtTime(level()*.42,t,.025);
     bus.gain.setTargetAtTime(level(),t+.4,.26);
   }
+  // Sixteenth-note ostinato with a flat second, displaced accents and tom fills.
+  function battleStep(bar,step,final){
+    const root=[40,40,41,38,40,43,41,35][bar%8];
+    const riff=[0,0,12,0,1,0,7,0,0,12,1,0,7,0,1,7];
+    if(step%2===0||[3,9,15].includes(step)||final){
+      voice(bus,'strings',root+riff[step],next,step%4===0?.76:.43,.26,step%2?.23:-.23);
+    }
+    if([0,6,8,11].includes(step)||final&&step===14)voice(bus,'drum',step%4?61:51,next,.72,.65);
+    if(step===4||step===12||bar%4===3&&step>12)voice(bus,'snare',step%4?61:55,next,.61,.32,.12);
+    if(step%2===0||final)voice(bus,'brush',step%4?71:64,next,.18,.13,-.45);
+    if(step===0||bar%2&&step===10){
+      voice(bus,'horn',root,next,.51,.6,-.24);
+      voice(bus,'horn',root+7,next+.012,.33,.48,.31);
+    }
+    if(final&&step%4===2)voice(bus,'strings',root+19+riff[step],next,.29,.25,.44);
+    if(bar%4===3&&step===8)voice(bus,'swell',65,next,.26,.8);
+  }
   function tick(){
     const now=ctx.currentTime;
     if(next<now-.1)next=now+.04;
     while(next<now+.45){
+      if(phase==='play'||phase==='final'){
+        const final=phase==='final';
+        battleStep(Math.floor(beat/16),beat%16,final);
+        next+=60/(final?164:148)/4;beat=(beat+1)%256;
+        continue;
+      }
       const bar=Math.floor(beat/8),step=beat%8,section=Math.floor(bar/8)%4;
-      const chord=chords[bar%8],battle=phase==='play'||phase==='final',climax=phase==='final';
+      const chord=chords[bar%8];
       if(step===0){
         chord.slice(1,4).forEach((n,i)=>voice(bus,'bow',n,next+.014*i,.29,2.65,(i-1)*.56));
         voice(bus,'bow',chord[0],next,.55,2.2);
       }
-      if(step%2===0||climax||section===2){
+      if(step%2===0||section===2){
         const n=motif[(beat+section*3)%motif.length];
         voice(bus,'felt',chord[n]+(n&&section===1?12:0),next+(step%2?.017:0),n?.25:.43,1.55,step%4?.35:-.35);
-      }
-      if(battle){
-        if(step===0||step===5||((climax||section===2)&&step===3))
-          voice(bus,'drum',step?62:57,next,step?.32:.55,.87);
-        if(step===4||climax&&step%2)voice(bus,'brush',step===4?52:64,next,step===4?.24:.12,.36,-.21);
-        if((climax||section===3)&&!step)voice(bus,'horn',chord[3]-12,next,.26,2);
       }
       if(bar%8===7&&step===3)voice(bus,'swell',57,next,.18,1.65,.3);
       next+=.25;beat=(beat+1)%256;
