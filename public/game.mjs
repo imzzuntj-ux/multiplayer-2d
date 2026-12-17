@@ -36,10 +36,9 @@ sensitivityInput.addEventListener('input',()=>{
 $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
-let recoilUp=0,recoilSide=0,recoilTime=.5,bloom=0,bloomAt=0;
+let recoilUp=0,recoilSide=0,recoilTime=.5;
 function kickAim(event){
   recoilUp=event.kickUp||0;recoilSide=event.kickSide||0;recoilTime=event.kickTime||.5;
-  bloom=event.heat||0;bloomAt=performance.now();
 }
 function viewAim(){
   const yaw=me.yaw+recoilSide;
@@ -146,7 +145,7 @@ function apply(s){
   stamp=performance.now();
   if(!me || p.life!==target?.life){
     me={x:p.x,y:p.y,z:p.z,vy:p.vy,grounded:p.grounded,yaw:p.yaw,pitch:0};
-    recoilUp=recoilSide=bloom=0;
+    recoilUp=recoilSide=0;
     nextTag=0;held=false;zoom=false;lastJump=-Infinity;
   }
   if(!solo && (Math.abs(me.y-p.y)>.82 ||
@@ -560,8 +559,6 @@ function hud(now){
     target.shield>elapsed?'복귀 보호 중':'';
   if(ko&&state.phase==='roundEnd')$('notice').textContent=state.lastWinner===null?'무승부 · 다음 라운드':(state.lastWinner?'오렌지':'블루')+' 라운드 승리';
   else if(ko&&target.back)$('notice').textContent='탈락 · 다음 라운드에 진영에서 복귀';
-  const spread=Math.max(0,bloom-(now-bloomAt)/1600);
-  $('reticle').style.width=$('reticle').style.height=(16+spread*10)+'px';
   $('health').textContent=target.hp;
   $('hp-meter').firstElementChild.style.width=target.hp+'%';
   $('hp').classList.toggle('warning',target.hp<=30);
