@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.9.1</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=091">
+<title>AFTERLIGHT · 0.10.0</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=0100">
 </head>
 <body>
 <div id="view"></div>
@@ -12,7 +12,7 @@
   <section class="launch">
     <div class="kicker"><i></i> ENERGY TAG &nbsp; / &nbsp; 01</div>
     <h1>AFTER<span>LIGHT</span></h1>
-    <p>최대 8인 · 10분 개인전·팀전 / 5선승 녹아웃</p>
+    <p>개인전·팀전 최대 8인 / 녹아웃 최대 5대5</p>
     <div class="form">
       <input id="name" aria-label="닉네임" maxlength="16" placeholder="닉네임 입력" autocomplete="off">
       <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option><option value="knockout">녹아웃 · 5라운드 선승</option></select></label>
@@ -26,7 +26,7 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.9.1</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.10.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
@@ -71,6 +71,7 @@
     <div id="clock"><b id="timer">10:00</b><small id="phase"></small></div>
     <div><small id="perf"></small><button id="shop-open">상점 B</button><button id="audio">소리 켬</button><button id="leave">나가기</button></div>
   </div>
+  <aside id="medal" hidden role="status"><b></b><div><strong></strong><small></small></div></aside>
   <div id="board"></div><div id="feed"></div>
   <div id="map-panel"><canvas id="minimap" width="300" height="300" aria-label="미니맵"></canvas><strong id="map-name"></strong><small id="map-key">미니맵 · ▲ 나</small></div>
   <div id="scope-view" hidden></div><div id="reticle"></div><div id="notice" role="status"></div>
@@ -121,7 +122,7 @@
   </div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=090"></script><script src="/champions.js?v=090"></script><script src="/match.js?v=090"></script>
-<script type="module" src="/game.mjs?v=091"></script>
+<script src="/world.js?v=0100"></script><script src="/champions.js?v=090"></script><script src="/awards.js?v=0100"></script><script src="/match.js?v=0100"></script>
+<script type="module" src="/game.mjs?v=0100"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>

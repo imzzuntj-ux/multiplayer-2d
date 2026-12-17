@@ -1,7 +1,7 @@
 import {visuals} from './visuals.mjs?v=090';
 import {championUI} from './champions-ui.mjs?v=080';
 import {createShop} from './shop.mjs?v=080';
-import {createGameAudio} from './audio.mjs?v=080';
+import {createGameAudio} from './audio.mjs?v=0100';
 const M=globalThis.Match,W=globalThis.World,$=id=>document.getElementById(id);
 const socket=globalThis.io?.() || {connected:false,on(){}};
 const keys=new Set();
@@ -107,7 +107,7 @@ function reveal(result){
     $('award').style.setProperty('--champion',hero.color);
     $('mvp-name').textContent=p.name;
     $('mvp-hero').textContent=hero.name;
-    $('mvp-stats').textContent=p.score+' 격파　·　'+p.damage+' 피해　·　'+p.deaths+'회 쓰러짐';
+    $('mvp-stats').textContent=p.score+' 격파　·　'+p.assists+' 어시스트　·　'+p.damage+' 피해　·　'+p.deaths+'회 쓰러짐';
   }
   sfx.finale(!!p);
 }
@@ -129,6 +129,7 @@ function pause(){
   $('overlay').hidden=!room||state?.phase==='result'||!$('shop').hidden;
 }
 function lobby(message=''){
+  clearMedals();
   $('shop').hidden=true;shopReturnMode='';buying=false;gfx?.setMap(W.maps[0]);
   room='';id='';solo=pending=false;sim=state=target=me=null;flash=hurt=toastUntil=0;pause();gfx?.clear();
   $('play').hidden=true;$('lobby').hidden=false;$('results').hidden=true;
@@ -155,6 +156,7 @@ function apply(s){
   target=p;me.back=p.back;state=s;soundtrack();
   gfx.barriers(s.mode==='knockout'&&(s.phase==='wait'||s.prep>0));
   if(!(p.owned&(1<<selected)))select(0);
+  if(newRound)clearMedals();
   if(changed){
     feed=[];lastBoard='';flash=hurt=0;gfx.clear();$('results').hidden=s.phase!=='result';
     if(s.phase==='result'){reveal(s.result);$('shop').hidden=true;shopReturnMode='';pause();}
@@ -172,8 +174,10 @@ function practice(){
   solo=true;sim=M.create(($('match-mode').value==='knockout'||new URLSearchParams(location.search).get('mode')==='knockout')?'knockout':'solo',W.getMap(new URLSearchParams(location.search).get('map')),true);
   const now=soloTime=0;
   const choices=globalThis.Champions.champions;
-  for(const [n,name] of ['나','NOVA','ECHO','SOL','ION'].entries()){
-    M.add(sim,String(n),name,now,n===0?champions.selected():choices[n-1].id);
+  const bots=['나','NOVA','ECHO','SOL','ION'];
+  if(sim.mode==='knockout')bots.push('MICA','ONYX','LUX','JUNO','LYRA');
+  for(const [n,name] of bots.entries()){
+    M.add(sim,String(n),name,now,n===0?champions.selected():choices[(n-1)%choices.length].id);
   }
   start('LOCAL','0',M.snapshot(sim,now));
 }
@@ -373,7 +377,58 @@ function castSkill(index){
     for(const event of M.cast(sim,p,index,soloTime))effect(event);
   }else if(socket.connected)socket.emit('skill',data);
 }
+const medalBox=$('medal');
+let currentMedal=null,medalTimer=0,pendingMedals=[],batchTimer=0,medalBatch=[];
+const priority=m=>({spree:1,multi:2,ace:3}[m.kind]*10+m.tier);
+function clearMedals(){
+  clearTimeout(batchTimer);batchTimer=0;medalBatch=[];
+  clearTimeout(medalTimer);pendingMedals=[];currentMedal=null;medalBox.hidden=true;
+}
+function showMedal(m){
+  clearTimeout(medalTimer);currentMedal=m;
+  medalBox.dataset.side=(m.owner===id||(target?.team!=null&&target.team===m.team))?'ally':'enemy';
+  medalBox.style.setProperty('--metal',['#cbe7ee','#83e6ff','#aab8ff','#e3a6ff','#ffc98a','#ffe594'][m.tier-1]);
+  medalBox.style.setProperty('--glow',(2+m.tier*2)+'px');
+  medalBox.style.setProperty('--entry',1+m.tier*.065);
+  medalBox.querySelector('b').textContent=m.icon;
+  medalBox.querySelector('strong').textContent=m.name;
+  medalBox.querySelector('small').textContent=m.count?m.nick+' · '+m.count+'연속킬':m.nick;
+  medalBox.hidden=false;medalBox.style.animationName='none';void medalBox.offsetWidth;medalBox.style.animationName='';
+  sfx.play('medal-'+m.kind+'-'+m.tier);
+  medalTimer=setTimeout(()=>{
+    currentMedal=null;medalBox.hidden=true;
+    if(pendingMedals.length)showMedal(pendingMedals.shift());
+  },2550);
+}
+// A radial hit can earn four medals in one frame. Play only the highest
+// cue for that player, and give the round verdict time to arrive.
+function announce(m){
+  medalBatch.push(m);
+  if(batchTimer)return;
+  batchTimer=setTimeout(()=>{
+    batchTimer=0;
+    const batch=medalBatch.sort((a,b)=>priority(b)-priority(a));
+    medalBatch=[];
+    const leaders=new Set(),winners=new Set();
+    for(const item of batch){
+      if(leaders.has(item.owner)||winners.has(item.team))continue;
+      leaders.add(item.owner);
+      if(item.kind==='ace')winners.add(item.team);
+      presentMedal(item);
+    }
+  },85);
+}
+function presentMedal(m){
+  const same=other=>other.owner===m.owner&&other.kind===m.kind;
+  pendingMedals=pendingMedals.filter(old=>!same(old)||old.tier>m.tier);
+  if(!currentMedal||priority(m)>priority(currentMedal)||same(currentMedal)&&m.tier===currentMedal.tier)showMedal(m);
+  else if(!same(currentMedal))pendingMedals.push(m);
+}
 function effect(e){
+  if(e.type==='medal'){announce(e);return;}
+  if(e.medal)announce(e.medal);
+  const assist=e.assists?.find(a=>a.id===id);
+  if(assist)notify('어시스트 · +'+assist.coins+' 코인');
   if(e.type==='skillFx'){
     gfx.skill(e);
     const voice=e.style==='shatter'?'frost':{dash:'throw',beam:'pulse',wave:'zone',buff:'gravity',guard:'repair',heal:'repair'}[e.style];
@@ -475,15 +530,15 @@ function localStep(i,now,dt){
 }
 function paintBoard(){
   const players=state.result?.rows??[...state.players].sort((a,b)=>b.score-a.score);
-  const hash=JSON.stringify([state.teams,players.map(p=>[p.id,p.score,p.team])]);
+  const hash=JSON.stringify([state.teams,players.map(p=>[p.id,p.score,p.assists,p.team])]);
   if(hash===lastBoard)return;
   lastBoard=hash;
   const rows=players.map((p,i)=>{
     const row=document.createElement('div'),name=document.createElement('span'),score=document.createElement('b');
     row.className='row'+(p.id===id?' mine':'');
     if(p.id===state.result?.mvp?.id)row.classList.add('awarded');
-    name.textContent=(players.findIndex(q=>q.score===p.score)+1)+'. '+p.name;
-    name.style.color=p.color;score.textContent=p.score;row.append(name,score);return row;
+    name.textContent=(state.result?i+1:players.findIndex(q=>q.score===p.score)+1)+'. '+p.name;
+    name.style.color=p.color;score.textContent=p.score+' K · '+p.assists+' A';score.title='격파 · 어시스트';row.append(name,score);return row;
   });
   if(state.mode!=='solo'){
     const totals=document.createElement('div');
@@ -500,7 +555,7 @@ function paintBoard(){
     const [blue,orange]=state.teams;
     $('winner').textContent=state.mode!=='solo'?(blue===orange?'팀 무승부':blue>orange?'블루 팀 승리':'오렌지 팀 승리'):'개인전 종료';
   }
-  $('count').textContent=solo?'연습 로봇 4대':players.length+'/8';
+  $('count').textContent=solo?'연습 로봇 '+(players.length-1)+'대':players.length+'/'+(state.mode==='knockout'?10:8);
   $('score').textContent=target.score;
 }
 const map=$('minimap').getContext('2d');

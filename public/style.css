@@ -225,3 +225,11 @@ h2{font-size:clamp(30px,3vw,55px);letter-spacing:-.03em}
   #ability-hud{bottom:calc(4% + 140px)}
 }
 @media(prefers-reduced-motion:reduce){#award::after{animation:none}}
+
+#medal{--side:#71dffc;--metal:#dae9fa;position:absolute;top:clamp(66px,12vh,110px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:10;pointer-events:none;max-width:60vw;padding:5px 14px;border-bottom:2px solid var(--side);border-radius:6px;background:linear-gradient(110deg,#071123e8,#172234d6);color:var(--metal);text-align:left;animation:medal-reveal 2.55s both}
+#medal[data-side=enemy]{--side:#ff986c}
+#medal b{display:grid;place-items:center;min-width:32px;font:900 24px Georgia,serif;text-shadow:0 0 var(--glow) var(--metal)}
+#medal strong,#medal small{display:block}#medal strong{font-size:clamp(14px,2vw,23px);letter-spacing:.04em}
+#medal small{color:var(--side);font-size:11px;max-width:36vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+@keyframes medal-reveal{0%{opacity:0;transform:translate(-50%,-8px) scale(var(--entry))}14%,80%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-5px)}}
+@media(prefers-reduced-motion:reduce){#medal{animation:none}}

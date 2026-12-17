@@ -68,7 +68,7 @@ test('ARC chains once; VOID pierces two robots',()=>{
 });
 test('gravity pulls survivors and area damage stays on the near side of walls',()=>{
   const {room,p,q}=scenario(1);Object.assign(q,{x:6.5,z:7});
-  const x=q.x;shoot(room,p,2000);assert.equal(q.hp,71);assert.ok(q.x<x);
+  const x=q.x;shoot(room,p,2000);assert.equal(q.hp,75);assert.ok(q.x<x);
   room.map.blocks=[{x:0,y:0,z:0,w:5,d:5,h:3}];
   Object.assign(p,{x:0,z:7});Object.assign(q,{x:0,z:-3,hp:100});
   shoot(room,p,4000);assert.equal(q.hp,100);
@@ -161,15 +161,16 @@ test('randomly assigned map is shared and persists during a room',()=>{
 test('purchases persist through respawn, count caps apply and insufficient funds preserve balance',()=>{
   const {p,room}=scenario();
   assert.equal(M.buy(room,p,'flux',-1).ok,false);
+  p.coins+=250;
   assert.equal(M.buy(room,p,'gear3',1).ok,true);
-  assert.equal(p.coins,410);
+  assert.equal(p.coins,490);
   assert.equal(M.buy(room,p,'gear3',1).ok,false);
   assert.equal(M.buy(room,p,'gear4',1).ok,false);
-  assert.equal(p.coins,410);
+  assert.equal(p.coins,490);
   assert.equal(M.buy(room,p,'scope',1).ok,true);
-  assert.equal(p.coins,80);
+  assert.equal(p.coins,50);
   p.back=4000;M.step(room,4000,.02);
-  assert.deepEqual([p.gear,p.owned,p.coins,p.scope],[3,9,80,1]);
+  assert.deepEqual([p.gear,p.owned,p.coins,p.scope],[3,9,50,1]);
 });
 test('scope increases reach only after purchase and only while active',()=>{
   const {p,room}=scenario();
@@ -183,7 +184,7 @@ test('scope increases reach only after purchase and only while active',()=>{
   assert.equal(M.launch(room,p,2400).distance,42);
 });
 test('flux and repair are consumable, and flux awards area damage',()=>{
-  const {p,q,room}=scenario();
+  const {p,q,room}=scenario();p.coins+=250;
   assert.equal(M.buy(room,p,'repair',1).ok,true);
   assert.equal(M.buy(room,p,'flux',1).ok,true);
   assert.equal(M.buy(room,p,'flux',1).ok,true);
@@ -221,7 +222,7 @@ test('RIFT must be bought and hits all visible opponents within 2.6 m',()=>{
   M.control(p,{yaw:0,pitch:0,gear:6},2000);
   assert.equal(p.gear,0);
   assert.ok(M.buy(room,p,'gear6',1).ok);
-  assert.equal(p.coins,580);
+  assert.equal(p.coins,470);
   assert.equal(p.gear,6);
   assert.equal(M.launch(room,p,2000).type,'melee');
   const hit=M.step(room,2020,.02).find(event=>event.type==='damage');

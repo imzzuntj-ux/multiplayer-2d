@@ -117,7 +117,20 @@ export function renderSound(name,variant,rate){
       air(0,.28,.6,510,4100,.045,.12);
       material(.027,.55,[[390,.097,.43],[585,.112,.29],[973,.082,.12]]);
       material(.106,.41,[[492,.092,.42],[738,.125,.29],[1473,.078,.11]]);break;
-    default:return null;
+    default:{
+      const medal=/^medal-(ace|multi|spree)-([1-6])$/.exec(name);
+      if(!medal)return null;
+      const tier=Number(medal[2]),root={ace:330,multi:392,spree:262}[medal[1]];
+      const intervals=medal[1]==='spree'?[0,3,7,10,12,15]:[0,7,12,16,19,24];
+      const count=Math.min(6,2+tier);
+      for(let i=0;i<count;i++){
+        const hz=root*2**(intervals[i]/12);
+        material(i*.073,.45,[[hz,.12,.65],[hz*2.002,.09,.24],[hz*3,.04,.08]]);
+      }
+      if(tier>=3)body(.06,.37,.32,118,53);
+      if(tier>=5)air(.01,.44,.56,420,5100,.035,.19);
+      break;
+    }
   }
   let peak=0;
   for(let i=0;i<end;i++)peak=Math.max(peak,Math.abs(samples[i]));

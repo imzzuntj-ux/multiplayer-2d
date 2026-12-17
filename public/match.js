@@ -2,24 +2,25 @@
 (function (root) {
   const W = typeof module === 'object' ? require('./world.js') : root.World;
   const Champions=typeof module==='object'?require('./champions.js'):root.Champions;
+  const A=typeof module==='object'?require('./awards.js'):root.Awards;
   const maxHP = 100;
   const duration=600000,recovery=5000,intermission=12000,preparation=15000;
   const startCoins=900,killCoins=250,scopeBonus=1.25;
   const items={
-    scope:{name:'포커스 조준경',cost:330,limit:1,description:'F로 확대 조준. 조준 중 원거리 장비 사거리 25% 증가'},
-    flux:{name:'플럭스 구체',cost:240,limit:2,description:'G로 곡선 투척. 평지에서 약 25m, 폭발 반경 4.5m, 피해 36'},
-    repair:{name:'수리 셀',cost:180,limit:1,description:'H로 내 HP를 최대 35 회복'}
+    scope:{name:'포커스 조준경',cost:440,limit:1,description:'F로 확대 조준. 조준 중 원거리 장비 사거리 25% 증가'},
+    flux:{name:'플럭스 구체',cost:340,limit:2,description:'G로 곡선 투척. 평지에서 약 25m, 폭발 반경 5m, 피해 36'},
+    repair:{name:'수리 셀',cost:260,limit:1,description:'H로 내 HP를 최대 35 회복'}
   };
   const gear = [
     ['PULSE', '#47ceff', 330, 42, .12, 24, 180, '빠른 청색 펄스', '빠른 탄속과 연사'],
-    ['GRAVITON', '#b990ff', 1300, 28, .26, 29, 100, '가속된 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
-    ['INFERNO', '#ff813e', 480, 24, .28, 23, 90, '플라스마 탄', '명중 후 3초간 최대 24 추가 피해'],
-    ['FROST', '#a4fffa', 840, 38, .24, 28, 115, '회전하는 얼음 결정', '2초간 이동 속도 35% 감소'],
-    ['ARC', '#ffeb67', 690, 24, .32, 29, 150, '전기 방전', '6m 안 다른 상대 한 명에게 16 연쇄 피해'],
-    ['VOID', '#fc70c4', 1250, 52, .14, 44, 185, '공허 파동', '상대 로봇 관통, 벽에 차단'],
+    ['GRAVITON', '#b990ff', 1450, 28, .26, 25, 100, '가속된 중력 구체', '착탄점 4m 안 상대를 0.5초간 끌어당긴 뒤 피해'],
+    ['INFERNO', '#ff813e', 425, 27, .28, 23, 90, '플라스마 탄', '명중 후 3초간 최대 24 추가 피해'],
+    ['FROST', '#a4fffa', 740, 42, .24, 28, 115, '회전하는 얼음 결정', '2초간 이동 속도 35% 감소'],
+    ['ARC', '#ffeb67', 610, 27, .32, 29, 150, '전기 방전', '6m 안 다른 상대 한 명에게 16 연쇄 피해'],
+    ['VOID', '#fc70c4', 1080, 56, .14, 44, 185, '공허 파동', '상대 로봇 관통, 벽에 차단'],
     ['RIFT', '#ff666e', 560, 2.6, 0, 64, 0, '근접 에너지 건틀릿', '반경 2.6m의 모든 상대에게 회전 충격파']
   ].map(([name,color,delay,range,width,damage,speed,description,special],index)=>
-    ({name,color,delay,range,width,damage,speed,description,special,melee:speed===0,cost:[0,640,550,490,580,740,320][index]}));
+    ({name,color,delay,range,width,damage,speed,description,special,melee:speed===0,cost:[0,850,720,660,760,960,430][index]}));
   const recoilProfiles=[
   [.029,.005,.23],[.095,.014,.40],[.043,.024,.33],[.052,.006,.26],
   [.031,.040,.25],[.107,.010,.46],[.018,.053,.20]
@@ -63,16 +64,16 @@
       shield:Math.max(now,room.start)+1500,life:p.life+1,last:now});
   }
   function resetStats(p){
-    p.score=p.damage=p.deaths=0;
+    p.score=p.damage=p.deaths=p.assists=0;A.resetRound(p);
   }
   // Freeze the award and standings together. Joining or leaving during the
   // intermission must not change the winner on another player's screen.
   function finish(room){
-    const rows=Array.from(room.players.values(),({id,name,champion,score,color,team,damage,deaths})=>
-      ({id,name,champion,score,color,team,damage,deaths}));
-    rows.sort((a,b)=>b.score-a.score||b.damage-a.damage||a.deaths-b.deaths);
+    const rows=Array.from(room.players.values(),({id,name,champion,score,color,team,damage,deaths,assists})=>
+      ({id,name,champion,score,color,team,damage,deaths,assists}));
+    rows.sort((a,b)=>(2*b.score+b.assists)-(2*a.score+a.assists)||b.score-a.score||b.damage-a.damage||a.deaths-b.deaths);
     const first=rows[0];
-    return {rows,mvp:first?.damage||first?.score?first:null};
+    return {rows,mvp:first?.damage||first?.score||first?.assists?first:null};
   }
   function begin(room,now) {
     room.result=null;
@@ -98,12 +99,13 @@
     if(advance)room.round++;
     room.stage++;room.phase='play';room.start=now+8000;room.end=room.start+120000;
     room.mines=[];room.shots.clear();room.fields.clear();room.orbs.clear();
-    for(const p of room.players.values())p.back=-1;
+    room.roundKills=new Map();room.roster=new Map();
+    for(const p of room.players.values()){p.back=-1;A.resetRound(p);room.roster.set(p.id,p.team);}
     for(const p of room.players.values()){
       spawn(room,p,now);p.shield=room.start;p.skillReady=cooldowns(room,room.start);
     }
   }
-  function decideStage(room,now){
+  function decideStage(room,now,effects){
     const sides=[[],[]];
     for(const p of room.players.values())sides[p.team].push(p);
     if(sides.some(side=>!side.length)){
@@ -118,6 +120,8 @@
     const hp=alive.map(side=>side.reduce((sum,p)=>sum+p.hp,0));
     const diff=alive[0].length-alive[1].length||hp[0]-hp[1];
     room.lastWinner=diff===0?null:Number(diff<0);
+    const medal=A.ace(room,room.lastWinner);if(medal)effects.push(medal);
+    for(const p of room.players.values()){p.contributions.clear();p.support.clear();}
     if(diff)room.teams[room.lastWinner]++;
     if(room.teams.includes(5)){
       room.result=finish(room);room.phase='result';room.end=now+intermission;
@@ -125,19 +129,19 @@
     return true;
   }
   function add(room,id,name,now,champion) {
-    if(room.players.size>=8 || room.players.has(id))return;
+    if(room.players.size>=(room.mode==='knockout'?10:8) || room.players.has(id))return;
     const color=colors.find(c=>![...room.players.values()].some(q=>q.color===c));
     const counts=[0,0];
     for(const q of room.players.values())if(q.team!==null)counts[q.team]++;
     const team=room.mode!=='solo'?Number(counts[0]>counts[1]):null;
     const p={id,name,color:team===null?color:['#4ddaff','#ff9070'][team],team,gear:0,score:0,damage:0,deaths:0,life:0,
       champion:Champions.get(champion).id,skillReady:cooldowns(room,Math.max(now,room.start))};
-    resetLoadout(p);room.players.set(id,p);
+    resetStats(p);resetLoadout(p);room.players.set(id,p);
     spawn(room,p,now);
     if(room.mode==='knockout'&&room.phase!=='wait'&&(now>=room.start||room.phase!=='play')){
       p.hp=0;p.back=Infinity;
     }
-    if(room.mode==='knockout'&&room.phase==='play'&&now<room.start)p.shield=room.start;
+    if(room.mode==='knockout'&&room.phase==='play'&&now<room.start){p.shield=room.start;room.roster.set(p.id,p.team);}
     if(room.phase==='wait' && room.players.size>=2)begin(room,now);
     return p;
   }
@@ -157,9 +161,10 @@
         if(now>=room.end)startStage(room,now);
         else return effects;
       }
-      if(room.phase==='play'&&decideStage(room,now))return effects;
+      if(room.phase==='play'&&decideStage(room,now,effects))return effects;
     }
     if(room.phase==='play' && now>=room.end){
+      for(const p of room.players.values()){p.contributions.clear();p.support.clear();}
       room.result=finish(room);room.phase='result';room.end=now+intermission;room.shots.clear();room.fields.clear();room.orbs.clear();
     }
     if(room.phase==='result'){
@@ -257,14 +262,18 @@
     if(target.champion==='bastion'&&reduction>0){
       target.pressure=Math.min(24,target.pressure+amount-Math.round(amount*(1-reduction)));
     }
+    const entry=A.contribution(target,source.id);
+    entry.damage+=dealt;entry.hit=now;
+    let credit;
     target.hp-=dealt;source.damage+=dealt;
     if(target.hp===0){
       target.deaths++;target.back=room.mode==='knockout'?Infinity:now+recovery;target.dx=target.dz=0;target.run=false;target.burn=null;
+      credit=A.kill(room,source,target,now,maxHP,killCoins);
       source.score++;source.coins+=killCoins;
       if(room.mode==='team')room.teams[source.team]++;
     }
     return {type:'damage',gear:gearIndex,owner:source.id,target:target.id,amount:dealt,
-      head,down:target.hp===0,to:position(target)};
+      ...credit,head,down:target.hp===0,to:position(target)};
   }
   function tickMine(room,m,now,effects){
     const owner=room.players.get(m.owner);
@@ -276,7 +285,7 @@
       from:m.point,to:m.point,radius:5});
     for(const q of targets){
       effects.push(damage(room,owner,q,14,now,owner.gear));
-      if(!q.back)q.slow=Math.max(q.slow,now+3000);
+      if(!q.back){A.control(owner,q,now);q.slow=Math.max(q.slow,now+3000);}
     }
     return false;
   }
@@ -356,15 +365,16 @@
         }
       },
       push(q,distance){displace(q,q.x-p.x,q.z-p.z,distance);},
-      slow(q,time){if(q&&!q.back)q.slow=Math.max(q.slow,now+time);},
-      heal(q,amount){q.hp=Math.min(maxHP,q.hp+amount);},
-      cleanse(q){q.slow=0;q.burn=null;},
+      slow(q,time){if(q&&!q.back){A.control(p,q,now);q.slow=Math.max(q.slow,now+time);}},
+      heal(q,amount){if(q.hp<maxHP)A.support(p,q,now);q.hp=Math.min(maxHP,q.hp+amount);},
+      cleanse(q){if(q.slow>now||q.burn)A.support(p,q,now);q.slow=0;q.burn=null;},
       speed(factor,time){
         if(p.boostUntil>now&&p.boost>=factor&&p.boostUntil>=now+time)return;
         p.boost=factor;p.boostUntil=now+time;
       },
       rapid(time){p.rapidUntil=Math.max(p.rapidUntil,now+time);},
       guard(q,factor,time){
+        A.support(p,q,now);
         if(visual.ultimate&&champion.id==='bastion')(visual.contacts??=[]).push(chest(q));
         // Keep shorter, stronger shields from replacing a longer one.
         q.guards=q.guards.filter(g=>g.until>now);
@@ -421,7 +431,7 @@
         shot.hit.add(q.id);
         effects.push(damage(room,source,q,head?Math.round(g.damage*1.5):g.damage,now,shot.gear,head));
         if(!q.back && shot.gear===2 && !q.burn)q.burn={owner:source.id,at:now+1000,ticks:3};
-        if(!q.back && shot.gear===3)q.slow=now+2000;
+        if(!q.back && shot.gear===3){A.control(source,q,now);q.slow=now+2000;}
         if(shot.gear===4){
           const nearby=opponents.filter(other=>other!==q && radius(q,other)<=6 && clearLine(room.map,position(q),position(other)))
             .sort((a,b)=>radius(q,a)-radius(q,b))[0];
@@ -447,7 +457,11 @@
          !clearLine(room.map,field.from,to))continue;
       const dx=field.from[0]-target.x,dz=field.from[2]-target.z;
       const distance=Math.hypot(dx,dz);
-      if(distance>.25)W.move(target,dx/distance,dz/distance,Math.min(dt*1.2,(distance-.25)/W.walk),false,room.map);
+      if(distance>.25){
+        const x=target.x,z=target.z;
+        W.move(target,dx/distance,dz/distance,Math.min(dt*1.2,(distance-.25)/W.walk),false,room.map);
+        if(target.x!==x||target.z!==z)A.control(source,target,now);
+      }
       if(finish)effects.push(damage(room,source,target,gear[1].damage,now,1));
     }
     return !finish;
@@ -491,11 +505,11 @@
   function moveOrb(room,orb,now,dt,effects){
     orb.age+=dt;
     if(orb.age<orb.time)return true;
-    effects.push({type:'burst',id:orb.id,gear:0,to:orb.pos,radius:4.5});
+    effects.push({type:'burst',id:orb.id,gear:0,to:orb.pos,radius:5});
     const owner=room.players.get(orb.owner);
     if(owner){
       for(const q of room.players.values()){
-        if(enemy(room,owner,q)&&vulnerable(q,now)&&distance3(orb.pos,chest(q))<=4.5&&
+        if(enemy(room,owner,q)&&vulnerable(q,now)&&distance3(orb.pos,chest(q))<=5&&
            clearLine(room.map,orb.pos,chest(q)))effects.push(damage(room,owner,q,36,now,0));
       }
     }
@@ -504,8 +518,8 @@
   function snapshot(room,now){
     return {stage:room.stage,lastWinner:room.lastWinner,result:room.result,phase:room.phase,round:room.round,mode:room.mode,teams:room.teams.slice(),map:room.map.id,prep:room.phase==='play'?Math.max(0,room.start-now):0,
       left:Math.max(0,room.end-Math.max(now,room.start)),
-      players:[...room.players.values()].map(({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,back,shield,life,ready,slow,burn,coins,owned,scope,flux,repair,champion,skillReady,boost,boostUntil,guardUntil,rapidUntil})=>
-        ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,hp,life,coins,owned,scope,flux,repair,champion,skillCool:skillReady.map(at=>Math.max(0,at-now)),
+      players:[...room.players.values()].map(({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,assists,hp,back,shield,life,ready,slow,burn,coins,owned,scope,flux,repair,champion,skillReady,boost,boostUntil,guardUntil,rapidUntil})=>
+        ({id,name,color,team,x,y,z,vy,grounded,yaw,run,gear,score,assists,hp,life,coins,owned,scope,flux,repair,champion,skillCool:skillReady.map(at=>Math.max(0,at-now)),
           boost:boostUntil>now?boost:1,guarded:guardUntil>now,rapid:rapidUntil>now,
           back:back===Infinity?1:Math.max(0,back-now),
           shield:Math.max(0,shield-now),cool:Math.max(0,ready-now),slow:Math.max(0,slow-now),burn:!!burn}))};

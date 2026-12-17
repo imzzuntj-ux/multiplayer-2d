@@ -18,6 +18,8 @@ function leave(socket){
   if(!key)return;
   const room=rooms.get(key);
   if(room){
+    if(room.roster&&Date.now()<room.start)room.roster.delete(socket.id);
+    for(const p of room.players.values()){p.contributions.delete(socket.id);p.support.delete(socket.id);}
     room.players.delete(socket.id);
     if(!room.players.size)rooms.delete(key);
   }
