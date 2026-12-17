@@ -77,8 +77,48 @@
       cover(x*6.8,z*5.6,3.1,2.3)
     ]))
   ]};
-  const maps=[helios,cargo,reactor].map(map=>({...map,size,spawn}));
-  const getMap=id=>maps.find(map=>map.id===id)||maps[0];
+  // [south, north, west, east] floor sections. Edge walls are shared by
+  // rendering, projectile collision and movement on both server and client.
+  function shape(map,bands){
+    const rim=[];
+    function rail(x1,z1,x2,z2){
+      if(x1===x2&&z1===z2)return;
+      rim.push(box((x1+x2)/2,(z1+z2)/2,Math.abs(x2-x1)||.34,Math.abs(z2-z1)||.34,9,0,'rim'));
+    }
+    bands.forEach(([s,n,w,e],i)=>{
+      rail(w,s,w,n);rail(e,s,e,n);
+      if(!i)rail(w,s,e,s);
+      if(i===bands.length-1)rail(w,n,e,n);
+      if(i){rail(w,s,bands[i-1][2],s);rail(e,s,bands[i-1][3],s);}
+    });
+    const blocks=[...map.blocks,...rim];
+    const starts=(map.spawn||spawn).map(([x,z])=>{
+      const band=bands.find(b=>z>=b[0]&&z<=b[1]);
+      return [Math.min(band[3]-2,Math.max(band[2]+2,x)),z];
+    });
+    return {...map,bands,size,spawn:starts,blocks};
+  }
+  // Each flank connects to a different kind of upper route.
+  helios.blocks.push(...pair(s=>[deck(s*18,s*11.2,4,3,3.4),deck(s*21,s*10,3,3,3.4)]));
+  cargo.blocks.push(...pair(s=>[box(s*17,-s*13,4,3,2.15,0,'cover'),cover(s*17,-s*15.3,3,1.5,1.05)]));
+  reactor.blocks.push(...pair(s=>[deck(s*14,s*8.5,4,3,3.2),deck(s*17,s*9.5,3,3,3.2)]));
+  const maps=[
+    shape(helios,[[-32,-24,-16,16],[-24,-16,-25,25],[-16,16,-32,32],[16,24,-25,25],[24,32,-16,16]]),
+    shape(cargo,[[-32,-25,-27,13],[-25,-8,-30,25],[-8,8,-27,27],[8,25,-25,30],[25,32,-13,27]]),
+    shape(reactor,[[-32,-25,-13,13],[-25,-14,-26,26],[-14,-8,-30,30],[-8,8,-27,27],[8,14,-30,30],[14,25,-26,26],[25,32,-13,13]])
+  ];
+  const knockout=shape({id:'fault',name:'단층 협곡',theme:2,subtitle:'쌍둥이 진영 · 중앙 교각',pads:[],
+    spawn:[[-6,-28],[-2,-28],[2,-28],[6,-28],[-6,28],[-2,28],[2,28],[6,28]],
+    blocks:[
+      box(0,0,7,10,8,0,'column'),deck(0,0,33,3.8,3.2),
+      ...pair(s=>[box(0,s*16,12,2,7),box(s*9,s*10,2,8,4),box(-s*16,s*6,6,2,4),
+        cover(-s*8,s*8,3.5,2),cover(s*17,s*13,2,3),cover(s*20,-s*4,3,2),
+        ...stairs(s*16,s*8,0,-s*.85,8),deck(s*16,s*1.8,3.2,3.8,3.2)])
+    ]},[[-32,-21,-10,10],[-21,-13,-18,18],[-13,-5,-23,24],[-5,5,-28,28],[5,13,-24,23],[13,21,-18,18],[21,32,-10,10]]);
+  function holdBase(p,team){
+    p.z=team?Math.max(22.5,p.z):Math.min(-22.5,p.z);
+  }
+  const getMap=id=>id===knockout.id?knockout:maps.find(map=>map.id===id)||maps[0];
   const randomMap=()=>maps[Math.floor(Math.random()*maps.length)];
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   const overlaps=(b,x,z)=>Math.abs(x-b.x)<b.w/2+radius&&Math.abs(z-b.z)<b.d/2+radius;
@@ -119,6 +159,6 @@
     if(next>=ceiling){p.y=Math.max(p.y,ceiling-.002);p.vy=Math.min(0,p.vy);return;}
     p.y=next;
   }
-  const api={walk,run,height,eye,gravity,spawn,maps,getMap,randomMap,move,jump,motion};
+  const api={knockout,holdBase,walk,run,height,eye,gravity,spawn,maps,getMap,randomMap,move,jump,motion};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.World=api;
 })(globalThis);

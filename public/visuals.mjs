@@ -14,7 +14,7 @@ function dispose(obj){
   obj.removeFromParent();
   const mats=new Set();
   obj.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();if(o.material)mats.add(o.material);});
-  for(const m of mats)m.dispose();
+  for(const m of mats){if(m.userData.ownsMap)m.map.dispose();m.dispose();}
 }
 function glowTexture(){
   const c=document.createElement('canvas');c.width=c.height=128;
@@ -121,6 +121,17 @@ function robot(scene,p){
   box(g,white,.58,.44,.5,0,1.59,0);
   box(g,dark,.61,.26,.41,0,1.57,-.09);
   box(g,eyes,.44,.065,.03,0,1.58,-.3);
+  const plate=document.createElement('canvas');plate.width=512;plate.height=64;
+  const ctx=plate.getContext('2d');
+  ctx.font='bold 36px Arial, "Malgun Gothic", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  const label=p.name||'ROBOT',width=Math.min(494,ctx.measureText(label).width+26);
+  ctx.fillStyle='rgba(5,13,25,.83)';ctx.fillRect((512-width)/2,4,width,56);
+  ctx.fillStyle=p.color;ctx.fillRect((512-width)/2,56,width,4);
+  ctx.fillStyle='white';ctx.fillText(label,256,32,472);
+  const nameTexture=new T.CanvasTexture(plate);nameTexture.colorSpace=T.SRGBColorSpace;
+  const nameMaterial=new T.SpriteMaterial({map:nameTexture,transparent:true,depthWrite:false});
+  nameMaterial.userData.ownsMap=true;
+  const nameplate=new T.Sprite(nameMaterial);nameplate.position.y=2.48;nameplate.scale.set(5,.625,1);g.add(nameplate);
   const legs=[];
   for(const s of [-1,1]){
     const hip=group(g);hip.position.set(s*.18,.69,0);legs.push(hip);
@@ -163,8 +174,21 @@ function arena(scene,layout){
     ['#ffcb62','#ff8f54',0x343347,0x8b664f],
     ['#53ffbe','#9281ff',0x223a44,0x548579]
   ][layout.theme];
-  block(0x3a536d,64,.2,64,0,-.1,0);
-  const grid=new T.GridHelper(64,32,0x7195a8,0x263f54);grid.position.y=.008;scene.add(grid);
+  for(const [south,north,west,east] of layout.bands){
+    block(0x3a536d,east-west,.2,north-south,(east+west)/2,-.1,(north+south)/2);
+    for(let x=Math.ceil(west/2)*2;x<east;x+=2)block(0x334b60,.022,.01,north-south,x,.006,(north+south)/2);
+    for(let z=south;z<north;z+=2)block(0x334b60,east-west,.01,.022,(east+west)/2,.006,z);
+  }
+  if(layout.id==='fault'){
+    for(const sign of [-1,1]){
+      const tint=sign<0?'#47caff':'#ff9a69';
+      for(let i=0;i<4;i++)block(tint,18,.025,.1,0,.016,sign*(23+i*2));
+      const gate=mesh(scene,new T.BoxGeometry(20,7,.12),new T.MeshBasicMaterial({
+        color:tint,transparent:true,opacity:.29,depthWrite:false}),0,3.5,sign*22);
+      gate.name='prep-gate';
+      for(let i=0;i<14;i++)box(gate,lit(tint),20,.024,.15,0,i*.5-3.45,0);
+    }
+  }
   for(const b of layout.blocks){
     const {w,h,d,x,y,z,kind}=b,tint=z<0?amber:frost;
     const material=kind==='deck'||kind==='stair'?navy:wall;
@@ -198,13 +222,6 @@ function arena(scene,layout){
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6;
       block('#5fffe0',.035,.15,.035,p.x+Math.cos(a)*1.3,p.y+.19+(i%3)*.1,p.z+Math.sin(a)*1.3);
-    }
-  }
-  for(let s of [-1,1]){
-    block(navy,65,2,.7,0,1,s*32.35);block(navy,.7,2,65,s*32.35,1,0);
-    block(frost,64,.09,.72,0,2,s*32.35);block(amber,.72,.09,64,s*32.35,2,0);
-    for(let i=-30;i<=30;i+=4){
-      block(frost,.06,.012,2,s*6,.013,i);block(amber,2,.012,.06,i,.013,s*6);
     }
   }
   for(let n=0;n<100;n++){
@@ -254,6 +271,9 @@ export function visuals(view){
   let layout=group(scene);
   let mapId=W.maps[0].id;
   arena(layout,W.maps[0]);
+  function barriers(visible){
+    for(const child of layout.children)if(child.name==='prep-gate')child.visible=visible;
+  }
   function setMap(map){
     if(map.id===mapId)return;
     dispose(layout);layout=group(scene);mapId=map.id;arena(layout,map);
@@ -529,14 +549,12 @@ export function visuals(view){
       handSwing=1;
     }
     const g=group(scene);g.position.set(...e.from);
-    const dir=new T.Vector3(...e.dir);
-    g.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),dir);
     const mat=new T.MeshBasicMaterial({color:gear[e.gear].color,...additive,side:T.DoubleSide});
-    const wave=mesh(g,new T.RingGeometry(.89,1,32,1,Math.PI*.23,Math.PI*.54),mat);
+    const wave=mesh(g,new T.RingGeometry(.89,1,48),mat);
     wave.rotation.x=-Math.PI/2;
     addEffect({g,duration:.22,animate(u){
-      wave.scale.setScalar(.55+u*1.5);
-      wave.position.z=-.12-u*.45;
+      wave.scale.setScalar(.35+u*2.25);
+      wave.position.y=-.45+u*.18;
       mat.opacity=.8*(1-u);
     }});
   }
@@ -684,5 +702,5 @@ export function visuals(view){
     m.animate(t,kick);
     renderer.clear();renderer.render(scene,camera);renderer.clearDepth();renderer.render(front,lens);
   }
-  return {draw,effect,flight,endFlight,throwOrb,area,swing,skill,setMap,clear,canvas:renderer.domElement};
+  return {draw,effect,flight,endFlight,throwOrb,area,swing,skill,setMap,barriers,clear,canvas:renderer.domElement};
 }

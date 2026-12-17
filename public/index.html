@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AFTERLIGHT · 0.8.0</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=080">
+<title>AFTERLIGHT · 0.9.0</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css?v=090">
 </head>
 <body>
 <div id="view"></div>
@@ -12,10 +12,10 @@
   <section class="launch">
     <div class="kicker"><i></i> ENERGY TAG &nbsp; / &nbsp; 01</div>
     <h1>AFTER<span>LIGHT</span></h1>
-    <p>최대 8인 · 10분 개인전 / 팀전</p>
+    <p>최대 8인 · 10분 개인전·팀전 / 5선승 녹아웃</p>
     <div class="form">
       <input id="name" aria-label="닉네임" maxlength="16" placeholder="닉네임 입력" autocomplete="off">
-      <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option></select></label>
+      <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option><option value="knockout">녹아웃 · 5라운드 선승</option></select></label>
       <button id="champion-edit" type="button"><span>챔피언 <b id="champion-name">VECTOR</b></span><span><small id="champion-role">위상 이동</small>　변경 ↗</span></button>
       <button id="create" class="primary" disabled>새 방 만들기 <span>↗</span></button>
       <div class="join"><input id="code" aria-label="방 코드" maxlength="8" placeholder="방 코드 8자리" autocomplete="off"><button id="join" disabled>방 참가</button></div>
@@ -26,7 +26,7 @@
   <section class="select"><div class="kicker" id="index"></div>
     <h2 id="device"></h2><p id="description"></p><div id="choices"></div>
   </section>
-  <footer><b>V 0.8.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
+  <footer><b>V 0.9.0</b><span>PC &nbsp; / &nbsp; 키보드 + 마우스</span></footer>
 </main>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
@@ -121,7 +121,7 @@
   </div>
 </section>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/world.js?v=080"></script><script src="/champions.js?v=080"></script><script src="/match.js?v=080"></script>
-<script type="module" src="/game.mjs?v=080"></script>
+<script src="/world.js?v=090"></script><script src="/champions.js?v=090"></script><script src="/match.js?v=090"></script>
+<script type="module" src="/game.mjs?v=090"></script>
 <script>setTimeout(()=>{if(document.getElementById('solo').disabled && !document.getElementById('message').textContent)document.getElementById('message').textContent='3D 로딩 중입니다. 계속되면 WebGL 지원과 네트워크를 확인해 줘.'},15000)</script>
 </body></html>

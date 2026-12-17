@@ -1,4 +1,4 @@
-import {visuals} from './visuals.mjs?v=080';
+import {visuals} from './visuals.mjs?v=090';
 import {championUI} from './champions-ui.mjs?v=080';
 import {createShop} from './shop.mjs?v=080';
 import {createGameAudio} from './audio.mjs?v=080';
@@ -36,18 +36,10 @@ sensitivityInput.addEventListener('input',()=>{
 $('settings-open').onclick=()=>settings.showModal();
 let gfx,solo=false,room='',id='',sim,state,me,target,stamp=0,selected=0,pending=false;
 let soloTime=0,hurt=0,hitText='',buying=false,zoom=false,lastJump=-Infinity;
-// Vertical kick, horizontal kick and recovery time, in radians and seconds.
-const recoilProfiles=[
-  [.029,.005,.23],[.095,.014,.40],[.043,.024,.33],[.052,.006,.26],
-  [.031,.040,.25],[.107,.010,.46],[.018,.053,.20]
-];
-let recoilUp=0,recoilSide=0,recoilTime=.25,shotCount=0;
-function kickAim(index){
-  const [up,side,time]=recoilProfiles[index];
-  const strength=zoom?.72:1;
-  recoilUp=Math.min(.20,recoilUp+up*strength);
-  recoilSide=Math.max(-.11,Math.min(.11,recoilSide+side*strength*(shotCount++%2?-1:1)));
-  recoilTime=time;
+let recoilUp=0,recoilSide=0,recoilTime=.5,bloom=0,bloomAt=0;
+function kickAim(event){
+  recoilUp=event.kickUp||0;recoilSide=event.kickSide||0;recoilTime=event.kickTime||.5;
+  bloom=event.heat||0;bloomAt=performance.now();
 }
 function viewAim(){
   const yaw=me.yaw+recoilSide;
@@ -154,7 +146,7 @@ function apply(s){
   stamp=performance.now();
   if(!me || p.life!==target?.life){
     me={x:p.x,y:p.y,z:p.z,vy:p.vy,grounded:p.grounded,yaw:p.yaw,pitch:0};
-    recoilUp=recoilSide=shotCount=0;
+    recoilUp=recoilSide=bloom=0;
     nextTag=0;held=false;zoom=false;lastJump=-Infinity;
   }
   if(!solo && (Math.abs(me.y-p.y)>.82 ||
@@ -162,11 +154,12 @@ function apply(s){
     Object.assign(me,{y:p.y,vy:p.vy,grounded:p.grounded});
   }
   target=p;me.back=p.back;state=s;soundtrack();
+  gfx.barriers(s.mode==='knockout'&&(s.phase==='wait'||s.prep>0));
   if(!(p.owned&(1<<selected)))select(0);
   if(changed){
     feed=[];lastBoard='';flash=hurt=0;gfx.clear();$('results').hidden=s.phase!=='result';
     if(s.phase==='result'){reveal(s.result);$('shop').hidden=true;shopReturnMode='';pause();}
-    else if(newRound && !solo)openShop();
+    else if(newRound && (!solo||s.mode==='knockout'))openShop();
   }
 }
 function start(key,myId,s){
@@ -177,7 +170,7 @@ function start(key,myId,s){
 }
 function practice(){
   if(!gfx||pending||room)return;
-  solo=true;sim=M.create('solo',W.getMap(new URLSearchParams(location.search).get('map')),true);
+  solo=true;sim=M.create(($('match-mode').value==='knockout'||new URLSearchParams(location.search).get('mode')==='knockout')?'knockout':'solo',W.getMap(new URLSearchParams(location.search).get('map')),true);
   const now=soloTime=0;
   const choices=globalThis.Champions.champions;
   for(const [n,name] of ['나','NOVA','ECHO','SOL','ION'].entries()){
@@ -196,7 +189,7 @@ function enter(create){
     pending=false;ready();
     if(err){if(socket.connected)socket.emit('leave');lobby('서버 응답 시간 초과');return;}
     if(!res?.ok){$('message').textContent=res?.error||'참가 실패';return;}
-    if(!res.state?.map||!res.state.players?.[0]?.skillCool){socket.emit('leave');lobby('서버 업데이트 중이야. 새로고침해 줘.');return;}
+    if(!res.state?.map||res.state.stage===undefined||!res.state.players?.[0]?.skillCool){socket.emit('leave');lobby('서버 업데이트 중이야. 새로고침해 줘.');return;}
     start(res.code,res.id,res.state);
   });
 }
@@ -405,7 +398,7 @@ function effect(e){
   if(e.type==='launch'||e.type==='melee'){
     if(e.type==='melee')gfx.swing(e,e.owner===id);
     else gfx.flight(e,e.owner===id);
-    if(e.owner===id&&me&&!target?.back)kickAim(e.gear);
+    if(e.owner===id&&me&&!target?.back)kickAim(e);
     sfx.attack(e.gear,e.owner===id?null:e.from,me);
     return;
   }
@@ -442,7 +435,7 @@ function weaponDelay(){return Math.round(M.gear[selected].delay*(target?.rapid ?
 function activate(now){
   if(!mode||target.back||now<nextTag||state.phase!=='play'||state.prep>0)return;
   nextTag=now+weaponDelay();
-  const data={...input(),round:state.round,life:target.life};
+  const data={...input(),yaw:me.yaw,pitch:me.pitch,round:state.round,life:target.life};
   if(solo){
     const p=sim.players.get(id);M.control(p,data,soloTime);
     const e=M.launch(sim,p,soloTime);if(e)effect(e);
@@ -452,17 +445,27 @@ function activate(now){
 function localStep(i,now,dt){
   for(const p of sim.players.values()){
     if(p.id===id)M.control(p,i,now);
-    else {
+    else if(sim.mode==='knockout'){
+      // Use the flank around the entrance screen, then patrol the central court.
+      const side=p.team?1:-1,lane=Number(p.id)%2?1:-1;
+      const waypoint=Math.abs(p.z)>20?[lane*9.2,side*20]:Math.abs(p.z)>10?[lane*13.5,side*8]:[lane*12,-side*4];
+      const dx=waypoint[0]-p.x,dz=waypoint[1]-p.z;
+      M.control(p,{dx:Math.abs(dx)>.5?Math.sign(dx):0,dz:Math.abs(dz)>.5?Math.sign(dz):0,yaw:Math.atan2(-dx,-dz)},now);
+    }else {
       // Practice robots patrol the four open lanes without scoring.
       const lane=Number(p.id),vertical=lane%2===1;
-      const edge=lane<=2?-27:27;
+      const edge=lane<=2?-25.8:25.8;
       if(p.routeLife!==p.life){
-        p.routeLife=p.life;p.sign=lane===1?1:-1;
-        p.x=vertical?edge:lane===2?-15:9;p.z=vertical?(lane===1?-13:12):edge;
+        p.routeLife=p.life;p.sign=lane===1?1:-1;p.stillFrames=0;p.routePosition=null;
+        p.x=vertical?edge:lane===2?-9:9;p.z=vertical?(lane===1?-11:10):edge;
         p.gear=0;
       }
       const pos=vertical?p.z:p.x;
+      if(p.routePosition!==null&&Math.abs(pos-p.routePosition)<.0001&&dt>0)p.stillFrames++;
+      else p.stillFrames=0;
+      if(p.stillFrames>=3){p.sign=-p.sign;p.stillFrames=0;}
       if(Math.abs(pos)>23)p.sign=-Math.sign(pos);
+      p.routePosition=pos;
       const dx=vertical?0:p.sign*.62,dz=vertical?p.sign*.62:0;
       M.control(p,{dx,dz,yaw:Math.atan2(-dx,-dz)},now);
     }
@@ -483,7 +486,7 @@ function paintBoard(){
     name.textContent=(players.findIndex(q=>q.score===p.score)+1)+'. '+p.name;
     name.style.color=p.color;score.textContent=p.score;row.append(name,score);return row;
   });
-  if(state.mode==='team'){
+  if(state.mode!=='solo'){
     const totals=document.createElement('div');
     totals.className='team-score';
     for(const [i,label] of ['블루','오렌지'].entries()){
@@ -496,7 +499,7 @@ function paintBoard(){
   if(state.phase==='result'){
     $('ranking').replaceChildren(...rows.map(r=>r.cloneNode(true)));
     const [blue,orange]=state.teams;
-    $('winner').textContent=state.mode==='team'?(blue===orange?'팀 무승부':blue>orange?'블루 팀 승리':'오렌지 팀 승리'):'개인전 종료';
+    $('winner').textContent=state.mode!=='solo'?(blue===orange?'팀 무승부':blue>orange?'블루 팀 승리':'오렌지 팀 승리'):'개인전 종료';
   }
   $('count').textContent=solo?'연습 로봇 4대':players.length+'/8';
   $('score').textContent=target.score;
@@ -506,7 +509,13 @@ const mapSize=$('minimap').width, mapScale=(mapSize-16)/W.maps[0].size;
 const toMap=v=>mapSize/2+v*mapScale;
 function paintMap(){
   map.fillStyle='#0a1426';map.fillRect(0,0,mapSize,mapSize);
-  map.strokeStyle='#324864';map.lineWidth=2;map.strokeRect(8,8,mapSize-16,mapSize-16);
+  map.fillStyle='#22394e';
+  for(const [s,n,w,e] of layout.bands)map.fillRect(toMap(w),toMap(s),(e-w)*mapScale,(n-s)*mapScale);
+  if(state.mode==='knockout'){
+    for(const sign of [-1,1]){
+      map.fillStyle=sign<0?'#3683b4':'#bc754e';map.fillRect(toMap(-10),toMap(sign<0?-32:22),20*mapScale,10*mapScale);
+    }
+  }
   for(const b of layout.blocks){
     const high=b.y>=2;
     map.fillStyle=b.y>=5.9?(me.y>5?'#bb93ec':'#9965db72'):high?(me.y>=2.2?'#547f9d':'#53759b40'):b.kind==='stair'?'#877550':'#46607a';
@@ -516,7 +525,7 @@ function paintMap(){
     map.beginPath();map.arc(toMap(pad.x),toMap(pad.z),pad.r*mapScale,0,Math.PI*2);
     map.strokeStyle='#51ffdc';map.lineWidth=3;map.stroke();
   }
-  const teams=state.mode==='team';
+  const teams=state.mode!=='solo';
   for(const p of state.players){
     if(p.id===id || p.back || (!solo && (!teams || p.team!==target.team)))continue;
     map.beginPath();map.arc(toMap(p.x),toMap(p.z),5,0,Math.PI*2);
@@ -539,13 +548,20 @@ function hud(now){
   Array.from($('slots').children).forEach((slot,i)=>slot.classList.toggle('locked',!(target.owned&(1<<i))));
   if(!$('shop').hidden)shop.update(target,buying);
   $('scope-view').hidden=!zoom||!mode||!!target.back;
-  $('phase').textContent=prep?'준비 · '+prep+'초':result?'결과':waiting?'참가 대기':solo?'개인 테스트':state.mode==='team'?'팀전 · '+(target.team?'오렌지':'블루'):'개인전';
+  $('phase').textContent=prep?'준비 · '+prep+'초':result?'결과':waiting?'참가 대기':solo?'개인 테스트':state.mode!=='solo'?'팀전 · '+(target.team?'오렌지':'블루'):'개인전';
+  const ko=state.mode==='knockout';
+  if(ko)$('phase').textContent=waiting?'녹아웃 · 상대 대기':result?'녹아웃 종료':
+    'R'+state.stage+' · '+(target.team?'오렌지':'블루')+' · '+(prep?'장벽 '+prep+'초':state.phase==='roundEnd'?'라운드 종료':'교전');
   $('perf').textContent=Math.round(fps)+' FPS';
   $('next').textContent=left+'초 후 다음 경기';
   $('notice').textContent=target.back?'복귀까지 '+Math.max(1,Math.ceil((target.back-elapsed)/1000))+'초':
     waiting?'친구가 참가하면 경기가 시작돼':prep?'장비 준비 · 상점 B':flash>now?hitText:now<toastUntil?toast:
     target.slow>elapsed?'냉각 · 이동 속도 감소':target.burn?'연소 · 지속 피해':
     target.shield>elapsed?'복귀 보호 중':'';
+  if(ko&&state.phase==='roundEnd')$('notice').textContent=state.lastWinner===null?'무승부 · 다음 라운드':(state.lastWinner?'오렌지':'블루')+' 라운드 승리';
+  else if(ko&&target.back)$('notice').textContent='탈락 · 다음 라운드에 진영에서 복귀';
+  const spread=Math.max(0,bloom-(now-bloomAt)/1600);
+  $('reticle').style.width=$('reticle').style.height=(16+spread*10)+'px';
   $('health').textContent=target.hp;
   $('hp-meter').firstElementChild.style.width=target.hp+'%';
   $('hp').classList.toggle('warning',target.hp<=30);
@@ -571,11 +587,12 @@ function frame(now){
   recoilUp*=recovery;recoilSide*=recovery;
   const i=input(),moving=!!(i.dx||i.dz)&&!target.back&&state.phase!=='result';
   if(solo){
-    if(mode||state.phase==='result')soloTime+=elapsed*1000;
+    if(mode||state.phase==='result'||state.phase==='roundEnd')soloTime+=elapsed*1000;
     localStep(i,soloTime,mode?dt:0);
   }
-  else if(!target.back&&state.phase!=='result'){
+  else if(!target.back&&state.phase!=='result'&&state.phase!=='roundEnd'){
     W.motion(me,i.dx,i.dz,dt,i.run,layout,(target.slow>now-stamp ? .65:1)*target.boost);
+    if(state.mode==='knockout'&&(state.phase==='wait'||state.prep>now-stamp))W.holdBase(me,target.team);
     const d=Math.hypot(me.x-target.x,me.z-target.z);
     if(d>3){Object.assign(me,{x:target.x,y:target.y,z:target.z,vy:target.vy,grounded:target.grounded});}
     else if(d>(moving ? .55:.025)){

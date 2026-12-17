@@ -80,7 +80,7 @@ io.on('connection',socket=>{
     const now=Date.now();
     if(!data||now-lastAction<70)return;
     const {room,p,key}=session();
-    if(!p||p.back||p.life!==data.life||room.round!==data.round||room.phase==='result')return;
+    if(!p||p.back||p.life!==data.life||room.round!==data.round||(room.phase==='result'||room.phase==='roundEnd'))return;
     lastAction=now;
     Match.control(p,data,now);
     if(data.action==='jump'){

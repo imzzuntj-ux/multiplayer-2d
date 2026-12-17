@@ -68,7 +68,7 @@ test('ARC chains once; VOID pierces two robots',()=>{
 });
 test('gravity pulls survivors and area damage stays on the near side of walls',()=>{
   const {room,p,q}=scenario(1);Object.assign(q,{x:6.5,z:7});
-  const x=q.x;shoot(room,p,2000);assert.equal(q.hp,68);assert.ok(q.x<x);
+  const x=q.x;shoot(room,p,2000);assert.equal(q.hp,71);assert.ok(q.x<x);
   room.map.blocks=[{x:0,y:0,z:0,w:5,d:5,h:3}];
   Object.assign(p,{x:0,z:7});Object.assign(q,{x:0,z:-3,hp:100});
   shoot(room,p,4000);assert.equal(q.hp,100);
@@ -213,7 +213,7 @@ test('flux collides with walls along its arc and bursts on the near side',()=>{
   assert.ok(impact.to[2]>6.5);
   assert.equal(q.hp,100);
 });
-test('RIFT must be bought and hits the nearest visible opponent within 2.6 m',()=>{
+test('RIFT must be bought and hits all visible opponents within 2.6 m',()=>{
   const {p,q,room}=scenario(0,'team');
   q.z=14;
   const ally=M.add(room,'a','ALLY',0);
@@ -225,7 +225,7 @@ test('RIFT must be bought and hits the nearest visible opponent within 2.6 m',()
   assert.equal(p.gear,6);
   assert.equal(M.launch(room,p,2000).type,'melee');
   const hit=M.step(room,2020,.02).find(event=>event.type==='damage');
-  assert.equal(hit.target,q.id);assert.equal(hit.head,false);assert.equal(hit.amount,38);
+  assert.equal(hit.target,q.id);assert.equal(hit.head,false);assert.equal(hit.amount,64);
   assert.equal(ally.hp,100);
   assert.equal(M.launch(room,p,2100),undefined);
 
@@ -235,10 +235,58 @@ test('RIFT must be bought and hits the nearest visible opponent within 2.6 m',()
 
   Object.assign(q,{x:7.9,z:15.7});
   M.launch(room,p,3200);
-  assert.deepEqual(M.step(room,3220,.02),[]);
+  assert.equal(M.step(room,3220,.02)[0].target,q.id);
 
-  Object.assign(q,{x:6,z:14});
+  Object.assign(q,{x:6,z:14,hp:100,back:0});
   room.map.blocks=[{x:6,y:0,z:15,w:2,d:.25,h:3}];
   M.launch(room,p,3800);
   assert.deepEqual(M.step(room,3820,.02),[]);
+});
+
+test('knockout gates, elimination, late entry and five round wins',()=>{
+  const room=M.create('knockout'),a=M.add(room,'a','A',0),b=M.add(room,'b','B',0);
+  const c=M.add(room,'c','C',0),d=M.add(room,'d','D',0);
+  assert.equal(room.map,W.knockout);
+  for(let round=1;round<=5;round++){
+    assert.equal(room.stage,round);
+    assert.ok(a.z<=-22.5&&b.z>=22.5);
+    a.z=-22.55;
+    M.control(a,{dz:1},room.start-10);M.step(room,room.start-10,.1);
+    assert.ok(a.z<=-22.5);assert.equal(M.launch(room,a,room.start-1),undefined);
+    let t=room.start+10;
+    M.control(a,{dz:1},t);M.step(room,t,.1);assert.ok(a.z>-22.5);
+    Object.assign(a,{x:-13,z:2,yaw:0,gear:6});Object.assign(b,{x:-13,z:4,hp:10});
+    M.launch(room,a,t);M.step(room,t+20,.02);assert.equal(b.hp,0);
+    M.step(room,t+6010,.02);assert.ok(b.back&&b.hp===0);
+    if(round===1){const late=M.add(room,'late','Late',t+6100);assert.ok(late.back);room.players.delete('late');}
+    Object.assign(d,{x:-13,z:1,hp:10});M.launch(room,a,t+6500);
+    M.step(room,t+6520,.02);M.step(room,t+6540,.02);
+    assert.equal(room.teams[0],round);
+    if(round<5){assert.equal(room.phase,'roundEnd');M.step(room,room.end,.02);}
+  }
+  assert.equal(room.phase,'result');assert.equal(room.result.mvp.id,a.id);
+});
+test('successive shots build muzzle climb and a dispersion cone which settles at rest',()=>{
+  const {room,p}=scenario();
+  p.pitch=0;
+  const first=M.launch(room,p,2000),next=M.launch(room,p,2330),third=M.launch(room,p,2660);
+  assert.equal(first.dir[1],0);assert.ok(third.heat>next.heat&&next.heat>first.heat);
+  assert.ok(next.kickUp>first.kickUp);
+  const settled=M.launch(room,p,10000);
+  assert.equal(settled.heat,1);assert.ok(Math.abs(settled.dir[1])<.00001);
+});
+
+test('RIFT simultaneously strikes enemies on opposite sides while ignoring allies',()=>{
+  const {room,p,q}=scenario(6,'team');
+  const friend=M.add(room,'ally','Ally',0);
+  const rear=M.add(room,'rear','Rear',0);
+  Object.assign(q,{x:p.x,z:p.z-2});Object.assign(rear,{x:p.x,z:p.z+2});
+  Object.assign(friend,{x:p.x+1,z:p.z});M.launch(room,p,2000);
+  M.step(room,2020,.02);assert.deepEqual([q.hp,rear.hp,friend.hp],[36,36,100]);
+});
+test('knockout time limit compares survivors then HP, exact ties replay',()=>{
+  const room=M.create('knockout');M.add(room,'a','A',0);
+  const b=M.add(room,'b','B',0);
+  M.step(room,room.end,.05);assert.equal(room.lastWinner,null);assert.deepEqual(room.teams,[0,0]);
+  M.step(room,room.end,.05);b.hp=98;M.step(room,room.end,.05);assert.deepEqual(room.teams,[1,0]);
 });
