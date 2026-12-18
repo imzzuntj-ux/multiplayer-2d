@@ -1,5 +1,7 @@
 # AFTERLIGHT v0.10.0
 
+[브라우저에서 플레이](https://lee-1.onrender.com/) · [게임 모드와 조작법](https://lee-1.onrender.com/guide.html)
+
 Three.js와 Socket.IO로 만든 일반전 최대 8인, 녹아웃 최대 10인 에너지 태그 게임. 방을 만들면 헬리오스 전망대, 화물 격납고, 오로라 반응로 중 한 곳이 배정된다. 참가자 전원이 같은 맵을 사용한다.
 
 ## 실행
