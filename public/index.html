@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AFTERLIGHT | 무료 3D 온라인 FPS 게임</title>
-<meta name="description" content="AFTERLIGHT는 설치 없이 PC 브라우저에서 즐기는 3D SF 멀티플레이 FPS입니다. 방 코드를 공유해 친구와 개인전·팀전·5대5 녹아웃을 플레이하세요.">
+<meta name="description" content="AFTERLIGHT(애프터라이트)는 다운로드나 설치 없이 PC 웹 브라우저에서 무료로 즐기는 3D 온라인 FPS 게임입니다. 친구와 방을 만들어 개인전·팀전·5대5 녹아웃을 즐기거나 혼자 연습하세요.">
 <link rel="canonical" href="https://lee-1.onrender.com/">
 <link rel="icon" type="image/png" sizes="96x96" href="/afterlight-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AFTERLIGHT">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="AFTERLIGHT | 무료 3D 온라인 FPS 게임">
-<meta property="og:description" content="AFTERLIGHT는 설치 없이 PC 브라우저에서 즐기는 3D SF 멀티플레이 FPS입니다. 방 코드를 공유해 친구와 개인전·팀전·5대5 녹아웃을 플레이하세요.">
+<meta property="og:description" content="AFTERLIGHT(애프터라이트)는 다운로드나 설치 없이 PC 웹 브라우저에서 무료로 즐기는 3D 온라인 FPS 게임입니다. 친구와 방을 만들어 개인전·팀전·5대5 녹아웃을 즐기거나 혼자 연습하세요.">
 <meta property="og:url" content="https://lee-1.onrender.com/">
 <meta property="og:image" content="https://lee-1.onrender.com/afterlight-share.jpg">
 <meta property="og:image:width" content="1200">
@@ -20,18 +20,35 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "VideoGame",
-  "name": "AFTERLIGHT",
-  "url": "https://lee-1.onrender.com/",
-  "image": "https://lee-1.onrender.com/afterlight-share.jpg",
-  "description": "AFTERLIGHT는 설치 없이 PC 브라우저에서 즐기는 3D SF 멀티플레이 FPS입니다. 방 코드를 공유해 친구와 개인전·팀전·5대5 녹아웃을 플레이하세요.",
-  "genre": [
-    "First-person shooter",
-    "Science fiction"
-  ],
-  "gamePlatform": "PC 웹 브라우저",
-  "inLanguage": "ko",
-  "isAccessibleForFree": true
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://lee-1.onrender.com/#website",
+      "name": "AFTERLIGHT",
+      "alternateName": "애프터라이트",
+      "url": "https://lee-1.onrender.com/",
+      "inLanguage": "ko"
+    },
+    {
+      "@type": "VideoGame",
+      "name": "AFTERLIGHT",
+      "url": "https://lee-1.onrender.com/",
+      "image": "https://lee-1.onrender.com/afterlight-share.jpg",
+      "description": "AFTERLIGHT(애프터라이트)는 다운로드나 설치 없이 PC 웹 브라우저에서 무료로 즐기는 3D 온라인 FPS 게임입니다. 친구와 방을 만들어 개인전·팀전·5대5 녹아웃을 즐기거나 혼자 연습하세요.",
+      "genre": [
+        "First-person shooter (FPS)",
+        "Multiplayer",
+        "Science fiction"
+      ],
+      "gamePlatform": "PC 웹 브라우저",
+      "inLanguage": "ko",
+      "isAccessibleForFree": true,
+      "@id": "https://lee-1.onrender.com/#game",
+      "alternateName": "애프터라이트",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "PC (웹 브라우저)"
+    }
+  ]
 }
 </script>
 <link rel="stylesheet" href="/style.css?v=0100">
@@ -44,7 +61,7 @@
   <section class="launch">
     <div class="kicker"><i></i> ENERGY TAG &nbsp; / &nbsp; 01</div>
     <h1>AFTER<span>LIGHT</span></h1>
-    <p>설치 없이 즐기는 3D 온라인 FPS &nbsp;·&nbsp; <a href="/guide.html" style="color:#8be8ff">게임 가이드</a></p>
+    <p>설치 없이 친구와 즐기는 무료 3D 온라인 FPS &nbsp;·&nbsp; <a href="/guide.html" style="color:#8be8ff">게임 가이드</a></p>
     <div class="form">
       <input id="name" aria-label="닉네임" maxlength="16" placeholder="닉네임 입력" autocomplete="off">
       <label class="mode-select">방 모드 <select id="match-mode"><option value="solo">개인전</option><option value="team">팀전 · 블루 vs 오렌지</option><option value="knockout">녹아웃 · 5라운드 선승</option></select></label>
